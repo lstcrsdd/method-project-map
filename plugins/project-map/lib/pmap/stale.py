@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from pmap.models import ActualMap, ActualNode
-from pmap.scanner import compute_file_hash, discover_python_files
+from pmap.scanner import compute_file_hash, discover_python_files, is_ignored, load_ignore_patterns
 
 
 @dataclass(frozen=True)
@@ -21,7 +21,7 @@ class StaleNodeInfo:
     line_end: int
     recorded_hash: str
     current_hash: str | None  # None if file was deleted on disk
-    reason: str  # "hash_mismatch" | "file_missing"
+    reason: str  # "hash_mismatch" | "file_missing" | "ignored"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -40,6 +40,7 @@ class StaleNodeInfo:
 def check_stale_nodes(repo_root: str | Path, actual: ActualMap) -> list[StaleNodeInfo]:
     """Return all internal nodes in `actual` whose source file hash differs from the current file on disk."""
     root = Path(repo_root).resolve()
+    ignore = load_ignore_patterns(root)
     file_hash_cache: dict[str, str | None] = {}
     stale_nodes: list[StaleNodeInfo] = []
 
@@ -49,7 +50,7 @@ def check_stale_nodes(repo_root: str | Path, actual: ActualMap) -> list[StaleNod
         rel_path = node.location.path
         if rel_path not in file_hash_cache:
             abs_file = root / rel_path
-            if not abs_file.exists():
+            if not abs_file.is_file() or (ignore and is_ignored(rel_path, ignore)):
                 file_hash_cache[rel_path] = None
             else:
                 file_hash_cache[rel_path] = compute_file_hash(abs_file)
@@ -66,7 +67,7 @@ def check_stale_nodes(repo_root: str | Path, actual: ActualMap) -> list[StaleNod
                     line_end=node.location.line_end,
                     recorded_hash=node.location.file_hash,
                     current_hash=None,
-                    reason="file_missing",
+                    reason="ignored" if ignore and is_ignored(rel_path, ignore) else "file_missing",
                 )
             )
         elif curr_hash != node.location.file_hash:
@@ -87,39 +88,40 @@ def check_stale_nodes(repo_root: str | Path, actual: ActualMap) -> list[StaleNod
     return stale_nodes
 
 
-def find_unscanned_files(repo_root: str | Path, actual: ActualMap) -> list[str]:
-    """Return Python files the map does not describe: added after the scan, or failed-to-parse files that changed."""
-    root = Path(repo_root).resolve()
-    known_paths = {n.location.path for n in actual.nodes if n.location is not None}
-    error_hashes = {e.path: e.file_hash for e in actual.errors}
-    result: list[str] = []
-    candidates = [(abs_path, rel) for abs_path, rel, _mod in discover_python_files(root, actual.import_roots)]
+def _inventory(root: Path, actual: ActualMap) -> tuple[list[str], bool]:
+    """Check both coverage and language counts, including sources without a grammar."""
     from pmap import langs
-    from pmap.scanner import load_ignore_patterns
 
+    known = {n.location.path for n in actual.nodes if n.location is not None}
+    errors = {e.path: e.file_hash for e in actual.errors}
+    files = {rel: path for path, rel, _ in discover_python_files(root, actual.import_roots)}
+    counts = {"python": len(files)} if files else {}
     ready: dict[str, bool] = {}
-    for abs_path, rel, language in langs.discover(root, load_ignore_patterns(root)):
+    for path, rel, language in langs.discover(root, load_ignore_patterns(root)):
+        counts[language] = counts.get(language, 0) + 1
         if language not in ready:
             ready[language] = langs.available(language)
-        if ready[language]:  # without its grammar a language cannot be on the map, so it is not "missing"
-            candidates.append((abs_path, rel))
-    for abs_path, rel_posix in candidates:
-        if rel_posix in known_paths:
-            continue
-        if rel_posix in error_hashes and error_hashes[rel_posix] == compute_file_hash(abs_path):
-            continue  # still the same unparsable file, already reported in `errors`
-        result.append(rel_posix)
-    return result
+        if ready[language] or actual.languages.get(language, {}).get("mapped"):
+            files[rel] = path
+
+    unscanned = [rel for rel, path in files.items() if rel not in known
+                 and (rel not in errors or errors[rel] != compute_file_hash(path))]
+    changed = (counts != {key: info.get("files") for key, info in actual.languages.items()}
+               or not (known | errors.keys()) <= files.keys()
+               or any(ok and not actual.languages.get(key, {}).get("mapped") for key, ok in ready.items()))
+    return unscanned, changed
+
+
+def find_unscanned_files(repo_root: str | Path, actual: ActualMap) -> list[str]:
+    """Newly mappable files, including files that changed after a parse error."""
+    return _inventory(Path(repo_root).resolve(), actual)[0]
 
 
 def is_map_fresh(repo_root: str | Path, actual: ActualMap) -> bool:
-    """True if every mapped file is unchanged, no source file is missing and no new grammar became available."""
-    from pmap import langs
-
-    for language, info in actual.languages.items():
-        if not info.get("mapped") and language in langs.LANGUAGES and langs.available(language):
-            return False
-    return not check_stale_nodes(repo_root, actual) and not find_unscanned_files(repo_root, actual)
+    """Check the file set in both directions, including removed parse failures and new ignores."""
+    root = Path(repo_root).resolve()
+    unscanned, changed = _inventory(root, actual)
+    return not changed and not unscanned and not check_stale_nodes(root, actual)
 
 
 def format_stale_text(stale_list: list[StaleNodeInfo], unscanned: list[str] | None = None) -> str:
