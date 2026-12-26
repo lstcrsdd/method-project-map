@@ -32,6 +32,29 @@ One map serves three jobs:
 
 Every link carries a confidence level: **confirmed**, **possible** or **unresolved**. The map never presents a guess as a fact.
 
+## What should I check after a change?
+
+Try the bundled example with Python 3.9+ before installing anything. Suppose you change how orders are stored. Which parts of the app depend on that file?
+
+```bash
+git clone https://github.com/lstcrsdd/method-project-map.git
+cd method-project-map
+python3 -m pmap impact app/db/repository.py --repo examples/toy_project
+```
+
+```text
+Review: app/db/repository.py
+Dependent files: 2 (resolved links, depth 2)
+  1  app/services/order_service.py:19  calls app/db/repository.py
+  2  app/ui/cli.py:17  calls app/services/order_service.py
+```
+
+The service calls the repository on line 19. The CLI calls the service on line 17. Open those lines to see whether your change affects either caller.
+
+In your own repository, run `pmap impact` to review staged, unstaged and untracked changes against HEAD. Use `pmap impact --since main --depth 3 --json` for all results against a local revision, or pass specific files without Git. Paths are relative to the project root. With the checkout above you can also run `python3 -m pmap impact pmap/loader.py` to see candidate tests in this project.
+
+The report follows resolved calls, imports and inheritance between files, skipping type-only imports. Each file appears once with one shortest path back to a changed file. Test suggestions use file names and paths. Dynamic calls can be missed. Deleted and other unmapped files are listed separately because the current map cannot trace their former callers.
+
 ## Quick start
 
 You need Python 3.9 or newer to run the tool, whatever language your project is in. The installer also fetches the tree-sitter grammars for the other languages (about 15 MB from PyPI, into `~/.pmap/venv`); add `--python-only` to skip them.
@@ -239,7 +262,7 @@ This installs, for Claude Code and Codex:
   A rename on one side gives `✗ new gap: …` for each platform it breaks, and a JNI or C function whose parameters stop matching gives `✗ the two sides differ now: …`. After a whole-file Write the old text is unknown, so the note says nothing about what changed.
 
 - a short **overview at session start** (a `SessionStart` hook): languages, links between languages and gaps, then packages and files;
-- a skill, a rule, and an MCP server with the tools `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_check`, `pmap_stale` and `pmap_scan`.
+- a skill, a rule, and an MCP server with the tools `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_impact`, `pmap_check`, `pmap_stale` and `pmap_scan`.
 
 Every change is a marked block with a backup. Codex runs the hooks once you trust them: open `/hooks` in Codex.
 
@@ -307,6 +330,8 @@ tests/           unit tests and one small project per language (python3 -m unitt
 ## Contributing
 
 Issues and pull requests are welcome. Before sending a change, run `python3 -m unittest discover -s tests` on Python 3.9 or newer. After changing `pmap/`, rebuild the plugin with `python3 scripts/build_plugin.py`. Notes for coding agents are in [AGENTS.md](AGENTS.md).
+
+For a clean install, CLI smoke test, plugin comparison and full test run, use `python3 scripts/verify.py`. Add `--langs` to install and require every optional grammar. This creates a temporary virtual environment and needs access to PyPI.
 
 ## License
 

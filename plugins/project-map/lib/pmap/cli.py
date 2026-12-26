@@ -7,14 +7,15 @@ import json
 import sys
 from pathlib import Path
 
-from pmap.loader import find_design, load_map
+from pmap import __version__
+from pmap.loader import find_design, load_map, read_snapshot, write_snapshot
 from pmap.mermaid import format_agent_context, generate_mermaid
 from pmap.models import ActualMap, DesignMap
 from pmap.query import describe_node, find_nodes, format_find, resolve_ref, source_of, suggest_nodes
-from pmap.reflexion import check_reflexion, format_reflexion_text
+from pmap.reflexion import check_reflexion, format_check
 from pmap.scanner import ProjectScanner
-from pmap.stale import check_stale_nodes, find_unscanned_files, format_stale_text, is_map_fresh
-from pmap.yaml_loader import load_design_map, validate_pmf_document
+from pmap.stale import check_stale_nodes, find_unscanned_files, format_stale_text
+from pmap.yaml_loader import validate_pmf_document
 
 
 def _load_or_scan_actual(repo_root: Path) -> ActualMap:
@@ -37,8 +38,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         return 1
 
     out_path = Path(args.output) if args.output else (repo_root / ".pmap" / "actual.json")
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_snapshot(out_path, doc)
 
     internal_nodes = [n for n in actual_map.nodes if not n.external]
     external_nodes = [n for n in actual_map.nodes if n.external]
@@ -78,13 +78,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         data["bridges"] = bridges.check_dict(actual)
         print(json.dumps(data, indent=2, ensure_ascii=False))
     else:
-        if report is not None:
-            print(format_reflexion_text(report), end="")
-        else:
-            print("No design map (design.yaml or PROJECT.mdm): only the links between languages are checked.\n")
-        text = bridges.format_check(actual)
-        if text:
-            print(("\n" if report is not None else "") + text, end="")
+        print(format_check(actual, report), end="")
 
     if args.strict and ((report is not None and not report.is_clean) or gaps):
         return 1
@@ -107,8 +101,11 @@ def cmd_stale(args: argparse.Namespace) -> int:
         print(f"Error: {actual_file} does not exist. Run `pmap scan {args.repo}` first.", file=sys.stderr)
         return 2
 
-    actual_data = json.loads(actual_file.read_text(encoding="utf-8"))
-    actual = ActualMap.from_dict(actual_data)
+    try:
+        actual = read_snapshot(actual_file)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     stale_list = check_stale_nodes(repo_root, actual)
     unscanned = find_unscanned_files(repo_root, actual)
 
@@ -158,6 +155,22 @@ def cmd_source(args: argparse.Namespace) -> int:
         print(f"Unknown node {args.ref!r}. Use `pmap find <name>` to look up node ids.", file=sys.stderr)
         return 2
     print(source_of(node, repo_root, context_lines=args.context), end="")
+    return 0
+
+
+def cmd_impact(args: argparse.Namespace) -> int:
+    from pmap.impact import format_impact, review
+
+    root = Path(args.repo).resolve()
+    try:
+        report = review(load_map(root), root, args.paths or None, args.since, args.depth)
+    except (ValueError, OSError) as exc:
+        print(f"pmap impact: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(format_impact(report), end="")
     return 0
 
 
@@ -289,9 +302,10 @@ def build_parser() -> argparse.ArgumentParser:
         prog="pmap",
         description="Method Project Map (PMF v0) — hierarchical static scanner and Reflexion Model verifier.",
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    p_scan = subparsers.add_parser("scan", help="Scan a Python repository and write .pmap/actual.json")
+    p_scan = subparsers.add_parser("scan", help="Scan a repository and write .pmap/actual.json")
     p_scan.add_argument("repo", help="Path to the repository root")
     p_scan.add_argument("--output", "-o", help="Optional custom output path for actual.json")
     p_scan.add_argument(
@@ -352,6 +366,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_source.add_argument("--repo", default=".", help="Repository root (default: current directory)")
     p_source.add_argument("--context", type=int, default=0, help="Extra lines before and after")
     p_source.set_defaults(func=cmd_source)
+
+    p_impact = subparsers.add_parser("impact", help="Find dependent files and test candidates for a change")
+    p_impact.add_argument("paths", nargs="*", help="Repository-relative files (default: Git working-tree changes)")
+    p_impact.add_argument("--repo", default=".", help="Repository root (default: current directory)")
+    p_impact.add_argument("--since", help="Compare the working tree to this Git revision (default: HEAD)")
+    p_impact.add_argument("--depth", type=int, default=2, help="Maximum file dependency hops (default: 2)")
+    p_impact.add_argument("--json", action="store_true", help="Include every result and its supporting edge as JSON")
+    p_impact.set_defaults(func=cmd_impact)
 
     p_twins = subparsers.add_parser("twins", help="Find candidate copies of one piece of logic across languages "
                                                   "(static); --exec runs the copies and compares their outputs")

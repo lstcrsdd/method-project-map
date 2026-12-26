@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from pmap import __version__
-from pmap.loader import MapCache
+from pmap.loader import MapCache, read_snapshot, write_snapshot
 from pmap.mermaid import format_agent_context
 from pmap.query import describe_node, find_nodes, format_find, resolve_ref, source_of, suggest_nodes
-from pmap.reflexion import check_reflexion, format_reflexion_text
+from pmap.reflexion import check_reflexion, format_check
 from pmap.stale import check_stale_nodes, find_unscanned_files, format_stale_text
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -62,9 +62,18 @@ TOOLS = [
         }},
     },
     {
+        "name": "pmap_impact",
+        "description": "Review dependent files and test candidates via resolved links. Supply repository-relative "
+                       "paths or compare working-tree changes against a Git revision (default HEAD).",
+        "inputSchema": {"type": "object", "properties": {
+            "repo": _REPO, "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "since": {"type": "string"}, "depth": {"type": "integer", "minimum": 1, "default": 2},
+        }},
+    },
+    {
         "name": "pmap_check",
-        "description": "Compare code dependencies with the design map (design.yaml, or an mDm scheme PROJECT.mdm "
-                       "with `код:` lines): convergences, divergences (architecture violations), absences.",
+        "description": "Check cross-language gaps and mismatches, plus architecture rules when a design.yaml "
+                       "or PROJECT.mdm is present.",
         "inputSchema": {"type": "object", "properties": {
             "repo": _REPO,
             "design": {"type": "string", "description": "Path to design.yaml or PROJECT.mdm (auto-detected)"},
@@ -73,7 +82,7 @@ TOOLS = [
     },
     {
         "name": "pmap_stale",
-        "description": "Which mapped files changed since the last `pmap scan`, and which Python files are new.",
+        "description": "Which mapped files changed since the last `pmap scan`, and which source files are new.",
         "inputSchema": {"type": "object", "properties": {"repo": _REPO}},
     },
     {
@@ -94,6 +103,7 @@ class PmapServer:
             "pmap_find": self.find,
             "pmap_show": self.show,
             "pmap_source": self.source,
+            "pmap_impact": self.impact,
             "pmap_check": self.check,
             "pmap_stale": self.stale,
             "pmap_scan": self.scan,
@@ -133,22 +143,26 @@ class PmapServer:
         _actual, node = self._node(args)
         return source_of(node, self.repo(args), context_lines=int(args.get("context_lines") or 0))
 
+    def impact(self, args: Dict[str, Any]) -> str:
+        from pmap.impact import format_impact, review
+
+        root = self.repo(args)
+        return format_impact(review(self.cache.get(root), root, args.get("paths"), args.get("since"),
+                                    args.get("depth", 2)))
+
     def check(self, args: Dict[str, Any]) -> str:
         root = self.repo(args)
         actual, design = self.cache.get_with_design(root, args.get("design"))
-        if design is None:
-            return "No design map found (design.yaml, .pmap/design.yaml, PROJECT.mdm); nothing to check against.\n"
-        report = check_reflexion(design, actual, include_type_only=bool(args.get("include_type_only")))
-        return format_reflexion_text(report)
+        report = check_reflexion(design, actual, include_type_only=bool(args.get("include_type_only"))) \
+            if design is not None else None
+        return format_check(actual, report)
 
     def stale(self, args: Dict[str, Any]) -> str:
         root = self.repo(args)
         actual_file = root / ".pmap" / "actual.json"
         if not actual_file.exists():
             return "No .pmap/actual.json yet; every tool scans in memory. Run pmap_scan to save a map.\n"
-        from pmap.models import ActualMap
-
-        saved = ActualMap.from_dict(json.loads(actual_file.read_text(encoding="utf-8")))
+        saved = read_snapshot(actual_file)
         return format_stale_text(check_stale_nodes(root, saved), find_unscanned_files(root, saved))
 
     def scan(self, args: Dict[str, Any]) -> str:
@@ -157,8 +171,7 @@ class PmapServer:
         root = self.repo(args)
         actual = ProjectScanner().scan_repository(root)
         out = root / ".pmap" / "actual.json"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(actual.to_dict(), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        write_snapshot(out, actual.to_dict())
         internal = sum(1 for n in actual.nodes if not n.external)
         return (f"Scanned {root.name}: {internal} nodes, {len(actual.edges)} edges, "
                 f"{len(actual.errors)} unparsable files -> {out}\n")

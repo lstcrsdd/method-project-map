@@ -4,31 +4,61 @@ from __future__ import annotations
 
 import json
 import sys
+import tempfile
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 from pmap.models import ActualMap, DesignMap
 from pmap.scanner import ProjectScanner
 from pmap.stale import is_map_fresh
-from pmap.yaml_loader import load_design_map
+from pmap.yaml_loader import load_design_map, validate_pmf_document
 
 # design.yaml wins; without one, an mDm scheme with `код:` lines is the design (pmap/mdm.py).
 DESIGN_CANDIDATES = ("design.yaml", ".pmap/design.yaml", "pmap.design.yaml", "PROJECT.mdm")
 
 
+def read_snapshot(path: Path) -> ActualMap:
+    """Read a saved baseline. A broken snapshot must never look like an empty map."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        errors = validate_pmf_document(doc)
+        if errors or doc.get("kind") != "actual":
+            raise ValueError(errors[0] if errors else "expected an actual map")
+        return ActualMap.from_dict(doc)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise ValueError(f"Cannot read {path}: {exc}. Run pmap scan to rebuild it.") from exc
+
+
+def write_snapshot(path: Path, doc: dict) -> None:
+    """Replace the snapshot only once the entire JSON has been written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8")
+    pending = Path(tmp.name)
+    try:
+        with tmp:
+            tmp.write(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+        pending.replace(path)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def load_map(repo_root: Path, warn: bool = True) -> ActualMap:
-    """Use `.pmap/actual.json` while it is fresh; otherwise rescan in memory (the file is left as is)."""
+    """Use a fresh snapshot or rescan in memory, preserving the saved baseline for pmap stale."""
     actual_file = repo_root / ".pmap" / "actual.json"
+    roots = []
     if actual_file.exists():
-        cached = ActualMap.from_dict(json.loads(actual_file.read_text(encoding="utf-8")))
-        if is_map_fresh(repo_root, cached):
-            return cached
+        try:
+            cached = read_snapshot(actual_file)
+        except ValueError as exc:
+            reason = str(exc)
+        else:
+            if is_map_fresh(repo_root, cached):
+                return cached
+            reason = f"{actual_file} is out of date."
+            roots = [r for r in cached.import_roots if r != "." and (repo_root / r).is_dir()]
         if warn:
-            print(f"warning: {actual_file} is out of date; using a fresh in-memory scan "
-                  "(run `pmap scan` to update it)", file=sys.stderr)
-        roots = [r for r in cached.import_roots if r != "."]
-        return ProjectScanner(import_roots=roots or None).scan_repository(repo_root)
-    return ProjectScanner().scan_repository(repo_root)
+            print(f"warning: {reason} Using a fresh in-memory scan (run pmap scan to update it).", file=sys.stderr)
+    return ProjectScanner(import_roots=roots or None).scan_repository(repo_root)
 
 
 def find_design(repo_root: Path, explicit: Optional[str] = None) -> Optional[DesignMap]:

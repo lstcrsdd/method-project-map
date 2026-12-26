@@ -327,7 +327,8 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 | Where is a class or function (also suggests near names) | `pmap find NAME` | `pmap_find` |
 | One item: location, signature, links, users | `pmap show REF` | `pmap_show` |
 | The code of one function or class instead of a whole file | `pmap source REF` | `pmap_source` |
-| Architecture check | `pmap check .` | `pmap_check` |
+| Dependent files and candidate tests | `pmap impact [paths...]` | `pmap_impact` |
+| Cross-language and architecture checks | `pmap check .` | `pmap_check` |
 | What changed since the saved scan | `pmap stale .` | `pmap_stale` |
 | Save a fresh map | `pmap scan .` | `pmap_scan` |
 
@@ -372,6 +373,7 @@ All commands: `pmap <command> --help`.
 | `pmap find NAME` | find classes, functions, methods | `--repo`, `--limit` |
 | `pmap show REF` | one node with links and users | `--repo` |
 | `pmap source REF` | source of one node | `--repo`, `--context N` |
+| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--depth N`, `--json` |
 | `pmap check FOLDER` | compare with `design.yaml`; list gaps between languages | `--design`, `--json`, `--strict`, `--include-type-only` |
 | `pmap twins FOLDER` | find the same logic written by hand in several languages; `--exec` runs the copies on the same inputs and compares the output | `--exec`, `--config FILE`, `--strict`, `--json`, `--md`, `--min-score` |
 | `pmap stale FOLDER` | changed since the last scan | `--json` |

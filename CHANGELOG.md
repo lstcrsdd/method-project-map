@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- `pmap impact` and `pmap_impact` trace dependent files from Git changes or explicit paths. Each result includes a source line when available. The report lists candidate tests, unmapped paths and gaps in scan coverage separately.
+- `pmap_check` now reports missing handlers and mismatched signatures even without a design file.
+- A change to the set of ignored files, removal of a broken source file or a change in language counts now refreshes the map. CLI and MCP save snapshots atomically. Queries recover in memory if a snapshot cannot be read.
+- Fixed wheel builds by moving package metadata out of the optional dependencies. Added `pmap --version` and a verification script for the installed CLI, the test suite and the generated plugin.
+
 ## 0.6.2 — 2026-10-27
 
 Two fixes to the note after an edit, both found by replaying the 25 edits Codex made in a 48-run benchmark:

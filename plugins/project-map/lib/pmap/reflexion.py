@@ -355,3 +355,15 @@ def format_reflexion_text(report: ReflexionReport) -> str:
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
+
+
+def format_check(actual: ActualMap, report: ReflexionReport | None) -> str:
+    """Shared CLI and MCP report. Cross-language checks do not require a design."""
+    from pmap.langs import bridges
+
+    links = bridges.format_check(actual)
+    if report is None:
+        if not links:
+            return "No design map or links between languages found.\n"
+        return "No design map (design.yaml or PROJECT.mdm): only the links between languages are checked.\n\n" + links
+    return format_reflexion_text(report) + ("\n" + links if links else "")
