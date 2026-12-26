@@ -45,7 +45,9 @@ Within each level, the most widely used code comes first. A final line says what
 | Locate a symbol (exact, `Class.method`, or a guess) | `pmap find <name>` | `pmap_find {name}` |
 | One node: location, signature, members, uses / used by | `pmap show <node-id \| path>` | `pmap_show {ref}` |
 | Read one symbol instead of a whole file | `pmap source <node-id>` | `pmap_source {ref, context_lines}` |
-| Architecture check against `design.yaml` | `pmap check .` | `pmap_check {design?}` |
+| Dependent files and candidate tests | `pmap impact [paths...] [--depth N]` | `pmap_impact {paths?, depth?}` |
+| Review working tree against a commit | `pmap impact --since REV` | `pmap_impact {since}` |
+| Cross-language checks and optional architecture rules | `pmap check .` | `pmap_check {design?}` |
 | What changed since the saved scan | `pmap stale .` | `pmap_stale` |
 | Save a fresh map | `pmap scan .` | `pmap_scan` |
 

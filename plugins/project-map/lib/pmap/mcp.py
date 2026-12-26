@@ -62,6 +62,15 @@ TOOLS = [
         }},
     },
     {
+        "name": "pmap_impact",
+        "description": "Review dependent files and test candidates via resolved links. Supply repository-relative "
+                       "paths or compare working-tree changes against a Git revision (default HEAD).",
+        "inputSchema": {"type": "object", "properties": {
+            "repo": _REPO, "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "since": {"type": "string"}, "depth": {"type": "integer", "minimum": 1, "default": 2},
+        }},
+    },
+    {
         "name": "pmap_check",
         "description": "Check cross-language gaps and mismatches, plus architecture rules when a design.yaml "
                        "or PROJECT.mdm is present.",
@@ -94,6 +103,7 @@ class PmapServer:
             "pmap_find": self.find,
             "pmap_show": self.show,
             "pmap_source": self.source,
+            "pmap_impact": self.impact,
             "pmap_check": self.check,
             "pmap_stale": self.stale,
             "pmap_scan": self.scan,
@@ -132,6 +142,13 @@ class PmapServer:
     def source(self, args: Dict[str, Any]) -> str:
         _actual, node = self._node(args)
         return source_of(node, self.repo(args), context_lines=int(args.get("context_lines") or 0))
+
+    def impact(self, args: Dict[str, Any]) -> str:
+        from pmap.impact import format_impact, review
+
+        root = self.repo(args)
+        return format_impact(review(self.cache.get(root), root, args.get("paths"), args.get("since"),
+                                    args.get("depth", 2)))
 
     def check(self, args: Dict[str, Any]) -> str:
         root = self.repo(args)

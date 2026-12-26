@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from pmap import __version__
 from pmap.loader import find_design, load_map, read_snapshot, write_snapshot
 from pmap.mermaid import format_agent_context, generate_mermaid
 from pmap.models import ActualMap, DesignMap
@@ -157,6 +158,22 @@ def cmd_source(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_impact(args: argparse.Namespace) -> int:
+    from pmap.impact import format_impact, review
+
+    root = Path(args.repo).resolve()
+    try:
+        report = review(load_map(root), root, args.paths or None, args.since, args.depth)
+    except (ValueError, OSError) as exc:
+        print(f"pmap impact: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(format_impact(report), end="")
+    return 0
+
+
 def cmd_twins(args: argparse.Namespace) -> int:
     if args.exec:  # run the copies and compare what they print (pmap/twins_exec.py)
         from pmap.twins_exec import run_cli
@@ -285,6 +302,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="pmap",
         description="Method Project Map (PMF v0) — hierarchical static scanner and Reflexion Model verifier.",
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     p_scan = subparsers.add_parser("scan", help="Scan a repository and write .pmap/actual.json")
@@ -348,6 +366,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_source.add_argument("--repo", default=".", help="Repository root (default: current directory)")
     p_source.add_argument("--context", type=int, default=0, help="Extra lines before and after")
     p_source.set_defaults(func=cmd_source)
+
+    p_impact = subparsers.add_parser("impact", help="Find dependent files and test candidates for a change")
+    p_impact.add_argument("paths", nargs="*", help="Repository-relative files (default: Git working-tree changes)")
+    p_impact.add_argument("--repo", default=".", help="Repository root (default: current directory)")
+    p_impact.add_argument("--since", help="Compare the working tree to this Git revision (default: HEAD)")
+    p_impact.add_argument("--depth", type=int, default=2, help="Maximum file dependency hops (default: 2)")
+    p_impact.add_argument("--json", action="store_true", help="Include every result and its supporting edge as JSON")
+    p_impact.set_defaults(func=cmd_impact)
 
     p_twins = subparsers.add_parser("twins", help="Find candidate copies of one piece of logic across languages "
                                                   "(static); --exec runs the copies and compares their outputs")

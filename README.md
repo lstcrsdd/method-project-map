@@ -5,6 +5,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/lstcrsdd/method-project-map/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/lstcrsdd/method-project-map/actions/workflows/test.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="Python | TypeScript | JavaScript | Go | Java | Kotlin | C# | Swift | Dart | Rust | C/C++" src="https://img.shields.io/badge/languages-Python%20%7C%20TS%2FJS%20%7C%20Go%20%7C%20Java%20%7C%20Kotlin%20%7C%20C%23%20%7C%20Swift%20%7C%20Dart%20%7C%20Rust%20%7C%20C%2B%2B-8A2BE2.svg">
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776AB.svg">
@@ -31,6 +32,29 @@ One map serves three jobs:
 - **For architects and CI**, the intended architecture (`design.yaml`) checked against the real code, and the **gaps between languages**: a channel method that one platform does not handle. Every finding comes with the file and line.
 
 Every link carries a confidence level: **confirmed**, **possible** or **unresolved**. The map never presents a guess as a fact.
+
+## What should I check after a change?
+
+Try the bundled example with Python 3.9+ before installing anything. Suppose you change how orders are stored. Which parts of the app depend on that file?
+
+```bash
+git clone https://github.com/lstcrsdd/method-project-map.git
+cd method-project-map
+python3 -m pmap impact app/db/repository.py --repo examples/toy_project
+```
+
+```text
+Review: app/db/repository.py
+2 dependent file(s) within 2 hop(s) via resolved links:
+  1  app/services/order_service.py:19  calls app/db/repository.py
+  2  app/ui/cli.py:17  calls app/services/order_service.py
+```
+
+The service calls the repository on line 19. The CLI calls the service on line 17. Open those lines to see whether your change affects either caller.
+
+In your own repository, run `pmap impact` to review staged, unstaged and untracked changes against HEAD. Use `pmap impact --since main --depth 3 --json` for all results against a local revision, or pass specific files without Git. Paths are relative to the project root. With the checkout above you can also run `python3 -m pmap impact pmap/loader.py` to see candidate tests in this project.
+
+The report follows resolved calls, imports and inheritance between files, skipping type-only imports. Each file appears once with one shortest path back to a changed file. Test suggestions use file names and paths. Dynamic calls can be missed. Deleted and other unmapped files are listed separately because the current map cannot trace their former callers.
 
 ## Quick start
 
@@ -239,7 +263,7 @@ This installs, for Claude Code and Codex:
   A rename on one side gives `✗ new gap: …` for each platform it breaks, and a JNI or C function whose parameters stop matching gives `✗ the two sides differ now: …`. After a whole-file Write the old text is unknown, so the note says nothing about what changed.
 
 - a short **overview at session start** (a `SessionStart` hook): languages, links between languages and gaps, then packages and files;
-- a skill, a rule, and an MCP server with the tools `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_check`, `pmap_stale` and `pmap_scan`.
+- a skill, a rule, and an MCP server with the tools `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_impact`, `pmap_check`, `pmap_stale` and `pmap_scan`.
 
 Every change is a marked block with a backup. Codex runs the hooks once you trust them: open `/hooks` in Codex.
 

@@ -5,6 +5,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/lstcrsdd/method-project-map/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/lstcrsdd/method-project-map/actions/workflows/test.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="Лицензия: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="Python | TypeScript | JavaScript | Go | Java | Kotlin | C# | Swift | Dart | Rust | C/C++" src="https://img.shields.io/badge/languages-Python%20%7C%20TS%2FJS%20%7C%20Go%20%7C%20Java%20%7C%20Kotlin%20%7C%20C%23%20%7C%20Swift%20%7C%20Dart%20%7C%20Rust%20%7C%20C%2B%2B-8A2BE2.svg">
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776AB.svg">
@@ -31,6 +32,29 @@
 - **Для архитектора и CI** — задуманная архитектура (`design.yaml`), сверенная с настоящим кодом, и **пропуски между языками**: метод канала, который какая-то платформа не обрабатывает. Каждая находка — с файлом и строкой.
 
 У каждой связи есть уровень уверенности: **подтверждена**, **возможна** или **не определена**. Карта никогда не выдаёт догадку за факт.
+
+## Что проверить после правки?
+
+Попробуйте на встроенном примере с Python 3.9 или новее. Устанавливать ничего не нужно. Допустим, вы меняете способ хранения заказов. Какие части приложения зависят от этого файла?
+
+```bash
+git clone https://github.com/lstcrsdd/method-project-map.git
+cd method-project-map
+python3 -m pmap impact app/db/repository.py --repo examples/toy_project
+```
+
+```text
+Review: app/db/repository.py
+2 dependent file(s) within 2 hop(s) via resolved links:
+  1  app/services/order_service.py:19  calls app/db/repository.py
+  2  app/ui/cli.py:17  calls app/services/order_service.py
+```
+
+Сервис обращается к хранилищу в строке 19. Интерфейс вызывает сервис в строке 17. По этим строкам можно проверить, затрагивает ли правка оба вызова.
+
+В своём проекте запустите `pmap impact`. Команда сравнит рабочее дерево с HEAD, включая изменения в индексе и новые файлы, которые Git не игнорирует. Для сравнения с локальной веткой используйте `pmap impact --since main --depth 3 --json`. Можно обойтись без Git, указав пути от корня проекта. Чтобы увидеть подборку тестов в самом Method Project Map, выполните `python3 -m pmap impact pmap/loader.py` из папки выше.
+
+В отчёт попадают подтверждённые вызовы, импорты и наследование между файлами. Импорты только для проверки типов пропускаются. Для каждого файла показан один кратчайший путь до изменённого файла. Тесты определяются по именам и путям. Динамические вызовы могут остаться незамеченными. Удалённые и другие отсутствующие на карте файлы перечислены отдельно, поскольку по текущей карте нельзя восстановить их прежние связи.
 
 ## Быстрый старт
 
@@ -205,7 +229,7 @@ pmap connect --claude      # или --codex, --gemini, --all; отменить: 
   Переименование на одной стороне даёт `✗ new gap: …` для каждой платформы, на которой вызов теперь падает. Если параметры функции JNI или C перестали совпадать, будет `✗ the two sides differ now: …`. После полной перезаписи файла (Write) старый текст неизвестен, и заметка об изменениях связей молчит.
 
 - короткий **обзор в начале сессии** (хук `SessionStart`): языки, мосты между ними и пропуски, затем пакеты и файлы;
-- навык, правило и MCP-сервер с инструментами `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_check`, `pmap_stale` и `pmap_scan`.
+- навык, правило и MCP-сервер с инструментами `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_impact`, `pmap_check`, `pmap_stale` и `pmap_scan`.
 
 Каждое изменение — помеченный блок с резервной копией. Codex запускает хуки после одобрения: откройте в Codex `/hooks`.
 
