@@ -5,7 +5,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/lstcrsdd/method-project-map/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/lstcrsdd/method-project-map/actions/workflows/test.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="Python | TypeScript | JavaScript | Go | Java | Kotlin | C# | Swift | Dart | Rust | C/C++" src="https://img.shields.io/badge/languages-Python%20%7C%20TS%2FJS%20%7C%20Go%20%7C%20Java%20%7C%20Kotlin%20%7C%20C%23%20%7C%20Swift%20%7C%20Dart%20%7C%20Rust%20%7C%20C%2B%2B-8A2BE2.svg">
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776AB.svg">
@@ -45,7 +44,7 @@ python3 -m pmap impact app/db/repository.py --repo examples/toy_project
 
 ```text
 Review: app/db/repository.py
-2 dependent file(s) within 2 hop(s) via resolved links:
+Dependent files: 2 (resolved links, depth 2)
   1  app/services/order_service.py:19  calls app/db/repository.py
   2  app/ui/cli.py:17  calls app/services/order_service.py
 ```
@@ -331,6 +330,8 @@ tests/           unit tests and one small project per language (python3 -m unitt
 ## Contributing
 
 Issues and pull requests are welcome. Before sending a change, run `python3 -m unittest discover -s tests` on Python 3.9 or newer. After changing `pmap/`, rebuild the plugin with `python3 scripts/build_plugin.py`. Notes for coding agents are in [AGENTS.md](AGENTS.md).
+
+For a clean install, CLI smoke test, plugin comparison and full test run, use `python3 scripts/verify.py`. Add `--langs` to install and require every optional grammar. This creates a temporary virtual environment and needs access to PyPI.
 
 ## License
 

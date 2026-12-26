@@ -110,7 +110,7 @@ def format_impact(report: dict, limit: int = 30) -> str:
     lines = []
     if report["changed"]:
         lines.append("Review: " + names(report["changed"]))
-        lines.append(f"{len(deps)} dependent file(s) within {report['depth']} hop(s) via resolved links:")
+        lines.append(f"Dependent files: {len(deps)} (resolved links, depth {report['depth']})")
         for item in deps[:limit]:
             edge = ActualEdge.from_dict(item["evidence"])
             at = f":{edge.location.line}" if edge.location else ""
