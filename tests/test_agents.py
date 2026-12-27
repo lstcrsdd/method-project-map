@@ -240,9 +240,11 @@ class TestWeb(SandboxHome):
             def post(headers):
                 req = urllib.request.Request(base + "/api/connect", data=b'{"claude": true}', headers=headers, method="POST")
                 try:
-                    return urllib.request.urlopen(req).status
+                    with urllib.request.urlopen(req) as resp:
+                        return resp.status
                 except urllib.error.HTTPError as exc:
-                    return exc.code
+                    with exc:
+                        return exc.code
 
             self.assertEqual(post({"Content-Type": "application/json"}), 403)
             self.assertEqual(post({"Content-Type": "text/plain", "X-Pmap-Token": state.token}), 403)
@@ -270,7 +272,8 @@ class TestWeb(SandboxHome):
                 with urllib.request.urlopen(req) as resp:
                     return resp.status, json.loads(resp.read())
             except urllib.error.HTTPError as exc:
-                return exc.code, json.loads(exc.read() or b"{}")
+                with exc:
+                    return exc.code, json.loads(exc.read() or b"{}")
 
         try:
             with mock.patch.object(desktop, "reveal") as reveal, \
