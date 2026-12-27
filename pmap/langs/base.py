@@ -103,6 +103,7 @@ class Call:
     caller: Optional[Decl]  # innermost declaration the call is made in; None = top level of the file
     chain: List[str]  # callee as a dotted chain: ["tax", "compute"], ["this", "repo", "save"], ["Invoice"]
     new: bool = False  # `new X()`, Go composite literal `X{}`, JSX `<X />`
+    receiver_type: Optional[str] = None  # a block-local binding, specific to this call
 
 
 @dataclass

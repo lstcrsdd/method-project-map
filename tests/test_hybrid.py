@@ -341,6 +341,46 @@ class TestHybrid(unittest.TestCase):
         self.assertEqual(data["test_candidates"], ["inc.test.ts"])
         self.assertEqual(data["additional_tests"], ["dec.test.ts"])
 
+    @needs("javascript")
+    def test_partial_parse_off_path_warns_but_does_not_expand_a_barrel(self):
+        self.put("ops.js", "export function inc(){} export function dec(){}")
+        self.put("index.js", 'export * from "./ops.js";')
+        self.put("broken.js", "export const broken = ;")
+        for op in ("inc", "dec"):
+            self.put(f"{op}.test.js", f'import {{{op}}} from "./index.js"; {op}();')
+        data = review(self.scan(), self.root, ["inc"], hybrid=True)
+        self.assertEqual(data["scan_errors"], ["broken.js"])
+        self.assertEqual(data["test_reasons"], {"inc.test.js": "symbol", "dec.test.js": "additional"})
+        self.put("more.js", 'import "./broken";')
+        self.put("deps.js", 'import "./more";')
+        self.put("index.js", 'import "./deps"; export * from "./ops.js";')
+        data = review(self.scan(), self.root, ["inc"], hybrid=True)
+        self.assertEqual(data["test_reasons"]["dec.test.js"], "file_fallback")
+
+    @needs("typescript")
+    def test_module_change_through_star_reexport_is_a_bounded_hint(self):
+        self.put("state.ts", "export const active = true;")
+        self.put("barrel.ts", 'export * from "./state";')
+        self.put("api.ts", 'import {active} from "./barrel"; export const flag = active;')
+        self.put("check.test.ts", 'import "./api";')
+        self.put("more.test.ts", 'import "./check.test";')
+        self.put("types.ts", 'export type {active} from "./state";')
+        self.put("type.test.ts", 'import "./types";')
+        self.baseline()
+        self.put("state.ts", "export const active = false;")
+        actual = self.scan()
+        self.assertEqual(review(actual, self.root, hybrid=False)["test_candidates"], [])
+        self.assertEqual(review(actual, self.root, depth=1)["test_candidates"], [])
+        data = review(actual, self.root)
+        self.assertEqual(data["test_reasons"], {"check.test.ts": "reexport_hint"})
+        self.assertEqual(data["test_candidates"], ["check.test.ts"])
+        self.assertNotIn("next_test_depth", data)
+        self.assertEqual(data["symbol_evidence"]["symbols"], [])
+        edge = next(e for e in actual.edges if e.from_id == "mod:barrel.ts" and e.kind == "imports")
+        for field, value in [("confidence", "inferred"), ("type_only", True), ("source", "tree-sitter-typescript")]:
+            with patch.object(edge, field, value):
+                self.assertEqual(review(actual, self.root)["test_candidates"], [])
+
     def baseline(self):
         if not shutil.which("git"):
             self.skipTest("git required")

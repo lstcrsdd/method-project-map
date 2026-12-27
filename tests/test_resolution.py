@@ -151,6 +151,43 @@ class ResolutionTestCase(unittest.TestCase):
         })
 
 
+@needs("javascript", "typescript")
+class TestCallbackReceivers(ResolutionTestCase):
+    def test_type_only_reexports_do_not_forward_runtime_imports(self):
+        actual = self.scan({"api.ts": "export interface Foo {}",
+                            "barrel.ts": 'export type * from "./api";\nexport type {Foo} from "./api";'})
+        edges = [e for e in actual.edges if e.kind == "imports" and e.to_id == "mod:api.ts"]
+        self.assertEqual([(e.confidence, e.type_only) for e in edges], [("resolved", True)] * 2)
+        self.assertEqual(impact(actual, ["api.ts"])["dependents"], [])
+
+    def test_namespace_reexport_in_callback(self):
+        actual = ProjectScanner().scan_repository(ROOT_DIR / "tests/fixtures/langs/ts_shop")
+        self.assertEqual([(e.from_id, e.to_id, e.confidence) for e in actual.edges
+                          if e.kind == "calls" and e.target_symbol == "credit.add"],
+                         [("mod:src/app.tsx", "sym:src/core/money.ts:Money.add", "resolved")])
+
+    def test_block_bindings_are_local_to_each_callback(self):
+        actual = self.scan({
+            "api.ts": "export class First { run() {} } export class Second { run() {} }",
+            "api.test.ts": """import {First, Second as Other} from "./api";
+test("one", () => { const x = new First(); x.run(); });
+test("two", () => { const x = new Other(); x.run(); });
+test("three", (x) => { x.run(); });
+test("four", () => { const x = new First(); {const x = foreign(); x.run();} });
+test("five", () => { let x = new First(); x = foreign(); x.run(); });
+test("six", () => { const x = new First(); later(x => x.run()); });
+""",
+        })
+        self.assertEqual(sorted((e.location.line, e.to_id, e.confidence) for e in actual.edges
+                                if e.target_symbol == "x.run" and e.confidence == "resolved"),
+                         [(2, "sym:api.ts:First.run", "resolved"), (3, "sym:api.ts:Second.run", "resolved")])
+
+    def test_shadowed_constructor_is_not_a_method_witness(self):
+        actual = self.scan({"api.js": "export class Api { run() {} }",
+                            "demo.js": 'import {Api} from "./api"; test("one", Api => {const x = new Api(); x.run()})'})
+        self.assertFalse(any(e.to_id == "sym:api.js:Api.run" and e.kind == "calls" for e in actual.edges))
+
+
 @needs("javascript")
 class TestCommonJSEntry(ResolutionTestCase):
     def test_package_entry_and_forwarded_require(self):

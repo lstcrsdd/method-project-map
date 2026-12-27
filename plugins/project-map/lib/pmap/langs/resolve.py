@@ -532,6 +532,8 @@ class _FileEnv:
     def _imports_js(self, imp: Import) -> None:
         package_root = imp.commonjs and _at_package_root(self.f.rel_path, imp.target)
         source = COMMONJS_ROOT if package_root else None
+        if imp.reexport and imp.wildcard and not imp.type_only:
+            source = javascript.STAR_EXPORT
         target_rel = self.r.js.resolve(self.f.rel_path, imp.target, imp.commonjs)
         if target_rel is not None:
             self.r.edge(self.mod_id, f"mod:{target_rel}", "imports", "resolved", self.f.rel_path, imp.line, self.f,
@@ -826,6 +828,8 @@ class _FileEnv:
         head = chain[0]
         cls = self.r.enclosing_class(call.caller)
         var_type = call.caller.var_types.get(head) if call.caller is not None else None
+        if call.receiver_type is not None:
+            var_type = call.receiver_type
         if var_type is None and head not in self.env:
             var_type = self.f.var_types.get(head)
         if var_type == UNTRACKED:
