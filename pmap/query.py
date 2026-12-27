@@ -158,7 +158,8 @@ def describe_node(actual: ActualMap, node: ActualNode, max_items: int = 40) -> s
     return "\n".join(lines) + "\n"
 
 
-def source_of(node: ActualNode, repo_root, context_lines: int = 0, max_lines: int = 400) -> str:
+def source_of(node: ActualNode, repo_root, context_lines: int = 0, max_lines: int = 400, *,
+              lines: str | None = None, session: str | None = None) -> str:
     """The node's source lines, numbered; only files inside `repo_root` are read."""
     from pathlib import Path
 
@@ -168,14 +169,37 @@ def source_of(node: ActualNode, repo_root, context_lines: int = 0, max_lines: in
     path = (root / node.location.path).resolve()
     if root not in path.parents:
         raise ValueError(f"{node.location.path} is outside the repository")
-    lines = path.read_text(encoding="utf-8").splitlines()
-    start = max(1, node.location.line_start - context_lines)
-    end = min(len(lines), node.location.line_end + context_lines)
+    text = path.read_text(encoding="utf-8")
+    source = text.splitlines()
+    start, end = node.location.line_start, node.location.line_end
+    if lines is not None:
+        if not isinstance(lines, str) or not re.fullmatch(r"[1-9]\d{0,8}-[1-9]\d{0,8}", lines):
+            raise ValueError("lines must be an inclusive START-END range")
+        start, end = map(int, lines.split("-"))
+        if start > end or start > len(source):
+            raise ValueError("empty or reversed line range")
+    start = max(1, start - context_lines)
+    end = min(len(source), end + context_lines)
     truncated = end - start + 1 > max_lines
     if truncated:
         end = start + max_lines - 1
     width = len(str(end))
-    body = [f"{n:>{width}}  {lines[n - 1]}" for n in range(start, end + 1)]
+    seen = set()
+    if session is not None:
+        from pmap.read_history import previously_shown
+
+        seen = previously_shown(session, path, text, start, end)
+    body = []
+    n = start
+    while n <= end:
+        if n in seen:
+            first = n
+            while n < end and n + 1 in seen:
+                n += 1
+            body.append(f"... {first}-{n} already shown (omit session to reread)")
+        else:
+            body.append(f"{n:>{width}}  {source[n - 1]}")
+        n += 1
     head = f"# {node.location.path}:{start}-{end} ({node.id})"
     tail = [f"... truncated at {max_lines} lines"] if truncated else []
     return "\n".join([head] + body + tail) + "\n"

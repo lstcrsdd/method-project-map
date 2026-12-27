@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 
 TASKS = json.loads(Path(__file__).with_name("real_tasks.json").read_text(encoding="utf-8"))
+COMPACT_TASKS = json.loads(Path(__file__).with_name("compact_tasks.json").read_text(encoding="utf-8"))
 
 
 def git(repo, *args):
@@ -151,9 +152,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clones", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--compact", action="store_true", help="Use the compact workflow pilot tasks")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    for case in TASKS:
+    for case in COMPACT_TASKS if args.compact else TASKS:
         failures = None
         for side in ("parent", "fixed"):
             for trial in (1, 2):
