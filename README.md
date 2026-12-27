@@ -299,7 +299,7 @@ git diff | pmap context . --task -
 
 In MCP, pass `{"task":"Cart.total"}` to `pmap_overview`. A match gives paths, line ranges and IDs for `pmap show` or `pmap source`. With a single match you may also see tests and callers. Check the module or class for `[name only]` matches. A symptom without a recognizable name gets a short overview. Task context defaults to 2,000 characters. Omit the task to keep the usual overview.
 
-If you know only the symptom, use words from the source or a quoted error message. Direct search returns up to two candidate excerpts with line numbers. Verify the match before editing. In MCP pass `direct: true` alongside `task` in `pmap_overview`.
+If you know only the symptom, use words from the source or a quoted error message. Direct search returns up to two numbered excerpts. If other files also match, look under `Other candidates` for up to three more paths with line numbers. Check the match before editing. In MCP pass `direct: true` alongside `task` in `pmap_overview`.
 
 ```sh
 pmap context examples/toy_project --task '"Invalid order parameters"' --direct
@@ -328,18 +328,18 @@ In MCP, use `pmap_overview` with `with_source: true` and `pmap_bundle` with a `r
 
 ### Benchmark
 
-The [direct context trial](bench/reports/direct-pilot.md) measured 54 Codex attempts across six fresh fixes. Compact and direct had the same tools, instructions and tests. Only the initial context differed.
+In an [independent comparison](bench/reports/holdout.md) on 20 new fixes from eight repositories, Codex ran each workflow three times per task. The first response showed a changed file in **19/20 tasks**, up from 11/20. Both map versions showed the same 758 lines of source.
 
-| Metric | Ordinary search | Compact | Direct |
-|---|---:|---:|---:|
-| Verified attempts | 18/18 | 17/18 | 18/18 |
-| Uncached input per verified fix | 21,450 | 19,701 | 17,944 |
-| Agent tool calls | 94 | 92 | 80 |
-| Shell commands | 94 | 111 | 87 |
+| Measure | Ordinary search | Direct 0.21 | Direct 0.22 |
+| --- | ---: | ---: | ---: |
+| Verified attempts | 59/60 | 58/60 | 59/60 |
+| Uncached input per verified fix | 22,155 | 19,831 | 19,437 |
+| Agent tool calls | 335 | 318 | 328 |
+| Shell commands | 329 | 397 | 417 |
 
-Direct used **16.3% less uncached input per verified fix** than ordinary search and **8.9% less** than compact. The revised ranking shipped in this version passed 18/18 in a separate follow-up on the same tasks, with 72 agent calls and 17,809 uncached input tokens per verified fix. It showed at least one changed region in every task, up from four with the initial ranking. This is a small development sample. The [20% target and independent validation](https://github.com/lstcrsdd/method-project-map/issues/12) remain open.
+Direct 0.22 used **12.3% less uncached input per verified fix** than ordinary search (paired 95% interval, 9.1% to 15.5% less). This includes compact test output. The additional 2.0% reduction relative to 0.21 was inconclusive. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open. Direct search is opt-in.
 
-Earlier trials cover [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md). They used different tasks.
+Earlier trials cover [direct search](bench/reports/direct-pilot.md), [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md).
 
 ## With mDm
 

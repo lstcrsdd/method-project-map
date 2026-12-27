@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0
+
+- Keep up to three other candidate files with line numbers in `--direct` and MCP direct context. The same character limit applies and all previously visible source lines stay in place.
+- [Check the result on 20 independent fixes](bench/reports/holdout.md) in eight repositories. Compare ordinary search and both direct versions across 180 Codex attempts. Report path coverage separately from visible code, test outcomes and token usage.
+
 ## 0.21.0
 
 - Search mapped implementations by symptom or quoted diagnostic with `pmap context . --task TEXT --direct` or MCP `pmap_overview` with `direct: true`. Return numbered excerpts around strong matches, including local bindings and module-level code. Existing context modes and startup hooks keep their defaults.

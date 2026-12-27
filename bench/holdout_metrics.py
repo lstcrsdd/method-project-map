@@ -1,0 +1,75 @@
+"""Compare ordinary search, direct context and alternatives on independent tasks."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from .adaptive_metrics import _triples
+from .batch_metrics import _score
+from .pilot_metrics import USAGE
+
+MODES = ("baseline", "direct", "alternatives")
+
+
+def _validate(rows):
+    triples = _triples(rows, MODES)
+    repeats = {}
+    for (task, repeat), group in triples.items():
+        repeats.setdefault(task, set()).add(repeat)
+        for mode, row in group.items():
+            timeout = row.get("timed_out", False)
+            if type(timeout) is not bool or (timeout and row.get("success")):
+                raise ValueError(f"Invalid timeout for {task} repeat {repeat} {mode}")
+            # The grader discards partial CLI usage on timeout. Never count that as zero.
+            if any(key not in row or (row[key] is None) != timeout for key in USAGE):
+                raise ValueError(f"Invalid token usage for {task} repeat {repeat} {mode}")
+    for task, numbers in repeats.items():
+        if numbers != {1, 2, 3}:
+            raise ValueError(f"Expected repeats 1, 2, 3 for {task}")
+    return triples
+
+
+def _task_comparison(groups, candidate, reference):
+    """Compare success counts first, then spend per attempt on tied tasks only."""
+    won = lost = 0
+    ties = []
+    for group in groups:
+        delta = group[candidate]["successes"] - group[reference]["successes"]
+        won += delta > 0
+        lost += delta < 0
+        if delta == 0:
+            ties.append((group[candidate]["uncached"], group[reference]["uncached"]))
+    ratio = None
+    if ties and all(None not in pair for pair in ties):
+        # Both arms have three attempts per task, even when both failed all three.
+        current, previous = map(sum, zip(*ties))
+        if previous:
+            ratio = current / previous
+    return dict(won=won, lost=lost, tied=len(ties), tied_uncached_per_attempt_ratio=ratio)
+
+
+def summarize(rows: list[dict], *, rounds: int = 10000, seed: int = 7) -> dict:
+    """Preserve the all-attempt verdict and add descriptive task-level comparisons."""
+    triples = _validate(rows)
+    result = _score(rows, MODES, rounds, seed)
+    for task, group in result["by_task"].items():
+        for mode, totals in group.items():
+            totals["failed_repeats"] = [i for i in (1, 2, 3) if not triples[task, i][mode]["success"]]
+    result["task_comparisons"] = {
+        f"{candidate}_vs_{reference}": _task_comparison(result["by_task"].values(), candidate, reference)
+        for index, candidate in enumerate(MODES) for reference in MODES[:index]
+    }
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("attempts", type=Path, help="Sanitized three-mode attempts in a JSON array")
+    args = parser.parse_args()
+    try:
+        summary = summarize(json.loads(args.attempts.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(json.dumps(summary, indent=2, allow_nan=False))
