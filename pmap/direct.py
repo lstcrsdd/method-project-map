@@ -181,7 +181,8 @@ def _rank(hit, weights, keywords=()):
 
     score = sum(weight(w) * (1.4 if w in hit.names else 1) for w in sorted(terms))
     # Prefer tightly clustered evidence to the same words scattered across a large class.
-    best = focus = 0
+    best = 0
+    focus = (False, 0)
     if not hit.anchor:
         for i, words in hit.terms.items():
             nearby = words.union(*(hit.terms.get(j, ()) for j in range(i - 3, i + 4)))
@@ -194,11 +195,15 @@ def _rank(hit, weights, keywords=()):
             best = max(best, value)
             # A named argument often first appears in the signature. Prefer
             # the branch using it over the definition or its documentation.
+            branch = False
             if keywords and i in hit.code and i > loc.line_start and words.intersection(keywords):
                 if re.search(r"\b(if|elif|unless|while|case|switch|return|raise|throw)\b", hit.lines[i - 1]):
                     value += 2 * sum(weight(w) for w in sorted(words.intersection(keywords)))
-            if value > focus:
-                focus, hit.anchor = value, i
+                    # In a named call the method-argument word pair also
+                    # matches the signature. Prefer a use inside the body.
+                    branch = hit.reason == "name"
+            if (branch, value) > focus:
+                focus, hit.anchor = (branch, value), i
     hit.anchor = hit.anchor or loc.line_start
     size = loc.line_end - loc.line_start + 1
     return (bool(hit.reason), (score + best) / (1 + 0.35 * log(1 + size / 50)), -size)
