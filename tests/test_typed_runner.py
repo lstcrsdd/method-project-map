@@ -136,6 +136,12 @@ class TestTypedRunner(unittest.TestCase):
         modes = holdout_metrics.TYPED_MODES
         result = holdout_metrics.summarize(rows, modes=modes, rounds=10)
         self.assertEqual(result["typed"]["successes"], 2)
+        for group in (result, result["by_task"]["demo"]):
+            self.assertEqual(group["typed"]["runtime_successes"], 3)
+            self.assertEqual(group["typed"]["type_successes"], 2)
+            self.assertEqual(group["typed"]["failed_only_types"], 1)
+            self.assertEqual(group["baseline"]["failed_only_types"], 0)
+            self.assertEqual(group["typed"]["uncached_per_fix"], 45 / 2)
         failed["success"] = True
         with self.assertRaises(ValueError):
             holdout_metrics.summarize(rows, modes=modes, rounds=10)

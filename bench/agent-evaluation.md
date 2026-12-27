@@ -364,3 +364,39 @@ for row in rows:
 PY
 python3 -m bench.holdout_metrics "$out/with-stubs.json" --error-paths
 ```
+
+## Reproducing the traceback and type comparison
+
+See the [protocol](typed-protocol.md), [12 tasks and private consumer programs](typed_tasks.json), [report](reports/typed.md) and [coverage by location](reports/typed-replay.json). Recompute the paired estimates without model calls using the standard library from the repository root.
+
+```sh
+python3 -m bench.holdout_metrics bench/reports/typed.json --typed
+```
+
+For a fresh run, follow the [isolation and Python instructions](#reproducing-the-independent-comparison). Keep `out` outside the repository. Use absolute paths throughout. The test interpreter was Python 3.14.8 with the packages listed there plus MarkupSafe 3.0.4. Use Node 24.24.0 and set `clones` to a directory of Git checkouts of `attrs`, `click`, `marshmallow`, `nanostores`, `packaging` and `structlog`, including each fix and its first parent. Set `previous` and `current` to separate map executables built with the optional grammars from [0.24](https://github.com/lstcrsdd/method-project-map/tree/87fc4492526800e2c523526e16ea59870e99d2b4) and the [frozen 0.25 implementation](https://github.com/lstcrsdd/method-project-map/tree/d6dec6f847215e56f8cee279fad7719f01494f46). Use this checkout’s harness.
+
+```sh
+set -e
+python3 -m pip install --target "$out/mypy" mypy==2.5.0
+npm install --prefix "$out/deps" --ignore-scripts --no-audit --no-fund --save-exact \
+    typescript@5.9.3 @sinonjs/fake-timers@11.2.2 @sinonjs/commons@3.0.1 type-detect@4.0.8
+export PMAP_TRIAL_NODE_MODULES="$out/deps/node_modules"
+export PMAP_TRIAL_MYPY="$out/mypy"
+export PMAP_TRIAL_TSC="$out/deps/node_modules/typescript/bin/tsc"
+python3 -m bench.holdout controls "$out/controls" --typed --clones "$clones"
+python3 -m bench.holdout stage "$out/run" --typed --clones "$clones" \
+    --previous "$previous" --current "$current" --jobs 3
+python3 -m bench.localization_replay "$out/run" "$clones" --typed > "$out/replay.json"
+```
+
+Read the control logs and staged prompts. A task has to fail at least one hidden runtime or type check on the parent. Controls check both revisions twice. For plain type issues the runtime suites guard against regressions. For traceback cases the replay compares the last Python frame or first Node frame in the supplied, cropped trace against actual numbered lines. Type files count separately from exact changes to their contents.
+
+The next block **launches 108 Codex sessions** and sends task prompts and code read by the agents to the configured service. All agents get the same reminder about public types. The consumer programs and compiler output stay outside the coding sessions. Keep the temporary snapshots until grading is complete.
+
+```sh
+python3 -m bench.holdout launch "$out/run" --typed --jobs 3
+python3 -m bench.holdout grade "$out/run" --typed --clones "$clones" --jobs 3 > "$out/attempts.json"
+python3 -m bench.holdout_metrics "$out/attempts.json" --typed
+```
+
+Each attempt gets three clean copies with the agent’s production changes. The first runs the public suite. The second runs the held-out upstream module. In the third, [the type checker](type_probe.py) compiles one consumer from the manifest. Python uses mypy with a Python 3.12 target and silent import checking. TypeScript uses strict checking, NodeNext resolution and `--skipLibCheck`. These settings test the consumer’s view of the API. Internal errors in dependencies may go undetected. A compiler invocation counts as one check regardless of the number of diagnostics. The scorer rejects missing counts and inconsistent success flags.

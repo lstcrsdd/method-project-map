@@ -90,6 +90,18 @@ def _measure(text, changes, declarations):
                 declarations_hit=symbols["hunks_hit"], locations=locations)
 
 
+def _reported_line(case):
+    """Score only the cropped, repo-relative stacks in this trial, independently of pmap."""
+    if case.get("group") != "traceback":
+        return {}
+    python = re.findall(r'^\s*File "([^"]+)", line (\d+), in ', case["prompt"], re.M)
+    js = re.findall(r"^\s*at .*?\(([^()]+):(\d+):\d+\)$", case["prompt"], re.M)
+    if bool(python) == bool(js):
+        raise ValueError(f"Expected one stack format for {case['task']}")
+    path, line = python[-1] if python else js[0]
+    return {path: [range(int(line), int(line) + 1)]}
+
+
 def replay(run, clones, case, *, modes=MODES):
     staged = {mode: _staged(run, case, mode) for mode in modes}
     if len({prefix for prefix, _ in staged.values()}) != 1:
@@ -97,10 +109,16 @@ def replay(run, clones, case, *, modes=MODES):
     changes = _changes(clones, case)
     declarations = _declarations(clones, case, changes)
     targets = dict(files=sorted(changes), hunks=_ranges(changes), declarations=_ranges(declarations))
+    if modes == TYPED_MODES[1:]:
+        frame = _reported_line(case)
+        targets.update(frames=_ranges(frame), type_files=[p for p in targets["files"] if p.endswith(STUB_SUFFIXES)])
     row = {key: len(items) for key, items in targets.items()}
     row["targets"] = targets
     for mode, (_, text) in staged.items():
         row[mode] = _measure(text, changes, declarations)
+        if modes == TYPED_MODES[1:]:
+            row[mode]["frames_hit"] = coverage(text, frame)["hunks_hit"]
+            row[mode]["type_files_seen"] = len(set(targets["type_files"]) & set(row[mode]["locations"]["files"]))
     return row
 
 
@@ -110,6 +128,8 @@ def summarize(run, clones, cases, *, modes=MODES):
         raise ValueError("Expected a nonempty manifest with unique tasks")
     rows = by_task.values()
     metrics = {"files": "files_seen", "hunks": "hunks_hit", "declarations": "declarations_hit"}
+    if modes == TYPED_MODES[1:]:
+        metrics.update(frames="frames_hit", type_files="type_files_seen")
     totals = {key: sum(row[key] for row in rows) for key in metrics}
     totals.update(tasks=len(rows), tasks_with_declarations=sum(row["declarations"] > 0 for row in rows))
     for mode in modes:

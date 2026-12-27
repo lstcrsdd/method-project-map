@@ -180,6 +180,24 @@ class TestLocalizationReplay(unittest.TestCase):
         self.assertEqual(row["typed"]["locations"]["hunks"], ["api.d.ts:1-1"])
         self.assertEqual(totals["typed"]["tasks_with_all_declarations"], 0)
 
+    def test_typed_replay_counts_numbered_frames_and_companion_file_hints_separately(self):
+        self.changes["a.pyi"] = [range(1, 2)]
+        for stack in ('  File "b.py", line 1, in go\n  File "a.py", line 4, in run',
+                      '    at run (a.py:4:5)\n    at go (b.py:1:2)'):
+            self.case.update(group="traceback", prompt=stack)
+            for mode, text in (("traced", "# a.py:2-4\n2  def run(self):\n"),
+                               ("typed", "# a.py:2-4\n4  return value\nCheck type declarations: a.pyi\n")):
+                self.stage(mode, text)
+                for path in self.root.glob(f"demo-*-{mode}/prompt.txt"):
+                    path.write_text(path.read_text().replace("Private request", stack))
+            report = self.cli("TYPED_TASKS", "--typed")
+            totals = report["totals"]
+            self.assertEqual((totals["frames"], totals["type_files"]), (1, 1))
+            for mode, expected in (("traced", 0), ("typed", 1)):
+                self.assertEqual(totals[mode]["frames_hit"], expected)
+                self.assertEqual(totals[mode]["type_files_seen"], expected)
+            self.assertNotIn("a.pyi:1-1", report["by_task"]["demo"]["typed"]["locations"]["hunks"])
+
     def test_typed_cannot_mix_with_error_paths(self):
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
             audit.main(["run", "clones", "--error-paths", "--typed"])

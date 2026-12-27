@@ -83,6 +83,17 @@ def summarize(rows: list[dict], *, modes=MODES, rounds: int = 10000, seed: int =
     """Preserve the all-attempt verdict and add descriptive task-level comparisons."""
     triples = _validate(rows, modes)
     result = _score(rows, modes, rounds, seed)
+    if modes == TYPED_MODES:
+        # Keep the primary denominator joint. Show how many apparently
+        # successful runtime patches were rejected by their API consumer.
+        for row in rows:
+            runtime = not (row["public"]["failed"] or row["hidden"]["failed"] or row.get("timed_out"))
+            typed = not row["types"]["failed"]
+            for group in (result, result["by_task"][row["task"]]):
+                totals = group[row["mode"]]
+                totals["runtime_successes"] = totals.get("runtime_successes", 0) + runtime
+                totals["type_successes"] = totals.get("type_successes", 0) + typed
+                totals["failed_only_types"] = totals.get("failed_only_types", 0) + (runtime and not typed)
     for task, group in result["by_task"].items():
         for mode, totals in group.items():
             totals["failed_repeats"] = [i for i in (1, 2, 3) if not triples[task, i][mode]["success"]]
