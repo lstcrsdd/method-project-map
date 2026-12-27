@@ -1,5 +1,6 @@
 """Pair results by test identity, never by order or total failure count."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -44,3 +45,24 @@ class TestFailureEvidence(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "inconsistent"):
             tap(path, paths)
+
+    def test_javascript_requires_unambiguous_repeatable_failures_and_complete_files(self):
+        for label in ("1-before", "1-after", "2-before", "2-after"):
+            before = label.endswith("before")
+            states = {"hit.js": ["failed" if before else "passed"],
+                      "common.ts": ["passed", "passed"], "empty.ts": [],
+                      "ambiguous.ts": ["failed" if before else "passed", "passed"],
+                      "flaky.ts": ["failed" if label == "1-before" else "passed"],
+                      "skipped.ts": ["skipped"], "broken.ts": ["failed"]}
+            suites = [{"name": path, "assertionResults": [{"fullName": "run", "status": status}
+                                                          for status in statuses]}
+                      for path, statuses in states.items()]
+            if before:
+                suites.reverse()
+            (self.root / (label + ".json")).write_text(json.dumps({"testResults": suites}), encoding="utf-8")
+        self.assertEqual(confirmed(self.root, list(states)), {
+            "hit.js": 1, "common.ts": 0, "empty.ts": None, "ambiguous.ts": None,
+            "flaky.ts": None, "skipped.ts": None, "broken.ts": None,
+        })
+        with self.assertRaisesRegex(ValueError, "files differ"):
+            confirmed(self.root, ["hit.js"])
