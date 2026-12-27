@@ -342,6 +342,23 @@ class TestHybrid(unittest.TestCase):
         self.assertEqual(data["additional_tests"], ["dec.test.ts"])
 
     @needs("javascript")
+    def test_comparator_passed_by_value_keeps_exact_consumer_test(self):
+        self.put("order.js", "export function compare(x,y){ return x-y; }")
+        self.put("rank.js", 'import {compare} from "./order"; export function rank(xs){return xs.sort(compare)}')
+        self.put("other.js", "export function other(){}")
+        self.put("index.js", 'export * from "./order"; export * from "./rank"; export * from "./other";')
+        self.put("direct.test.js", 'import {compare} from "./order"; compare(1,2);')
+        self.put("rank-test.js", 'import {rank} from "./index"; rank([]);')
+        self.put("ranked-test.js", 'import {other} from "./index"; other();')
+        self.put("rank.spec.js", "test('offline', () => {});")
+        actual = self.scan()
+        data = review(actual, self.root, ["compare"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"direct.test.js": "symbol", "rank-test.js": "name_hint",
+                                               "ranked-test.js": "additional"})
+        self.assertEqual(review(actual, self.root, ["compare"], depth=1, hybrid=True)["test_candidates"],
+                         ["direct.test.js"])
+
+    @needs("javascript")
     def test_direct_method_test_does_not_hide_untyped_dispatch(self):
         source = "export class Api { write(){} other(){} %s }"
         self.put("api.js", source % "")

@@ -149,7 +149,24 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
     result = dict.fromkeys(nearest, "nearest_file")
     result.update(dict.fromkeys(strong - nearest, "call_path"))
     result.update(dict.fromkeys(chains, "chain_hint"))
+    # A default comparator or callback may be passed as a value, with no
+    # direct call edge. Match an already linked test to the exact name of
+    # a direct consumer, never to an arbitrary substring of the import.
+    changed = {locations[key] for key in selected if locations[key].endswith(_JS_EXTS)}
+    if changed and depth >= 2:
+        consumers = {PurePosixPath(p).stem for p, targets in files.items()
+                     if p.endswith(_JS_EXTS) and not is_test_path(p) and changed.intersection(targets)}
+        for path in tests - result.keys():
+            if path.endswith(_JS_EXTS) and _test_name(path) in consumers:
+                result[path] = "name_hint"
     return result
+
+
+def _test_name(path: str) -> str:
+    stem = PurePosixPath(path).stem.removeprefix("test_")
+    if path.endswith(_JS_EXTS):
+        return re.sub(r"[._-](?:test|spec)$", "", stem)
+    return stem.removesuffix("_test").removesuffix(".test").removesuffix(".spec")
 
 
 def _words(name: str) -> tuple[str, ...]:
@@ -265,8 +282,7 @@ def _matching_names(actual: ActualMap, selected: set[str], tests: set[str]) -> s
             if node.name[5:].lstrip("_") in names:
                 matches.add(node.location.path)
     for path in tests:
-        stem = PurePosixPath(path).stem
-        test_name = stem.removeprefix("test_").removesuffix("_test").removesuffix(".test").removesuffix(".spec")
+        test_name = _test_name(path)
         words = _words(test_name)
         if test_name.lstrip("_") in names or (len("".join(words)) >= 4 and words in phrases):
             matches.add(path)
@@ -296,7 +312,7 @@ def _incomplete(actual: ActualMap, broad: dict, tests: set[str]) -> bool:
 
 
 def _star_users(actual: ActualMap, modules: set[str], depth: int) -> set[str]:
-    """For module edits, allow one explicit export-star hop before the file budget."""
+    """For module edits or incomplete scans, allow one explicit export-star hop before the file budget."""
     if depth < 2 or not any(p.endswith(_JS_EXTS) for p in modules):
         return set()
     locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
@@ -321,7 +337,8 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
     selected = {s["id"] for s in focused["symbols"]}
     edited = allowed.intersection(broad["changed"])
     reasons = dict.fromkeys(allowed, "additional")
-    if not selected or _incomplete(actual, broad, allowed):
+    fallback = not selected or _incomplete(actual, broad, allowed)
+    if fallback:
         reasons.update(dict.fromkeys(allowed, "file_fallback"))
     elif allowed:
         allowed -= _python_support(actual, allowed)
@@ -330,7 +347,7 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
         reasons.update(_fallback(actual, selected, outside, allowed, broad["depth"]))
     reasons.update(dict.fromkeys(allowed.intersection(focused["test_candidates"]), "symbol"))
     reasons.update(dict.fromkeys(edited, "edited"))
-    modules = outside.intersection(broad["changed"]) - {s["path"] for s in focused["symbols"]}
+    modules = set(broad["changed"]) if fallback else outside.intersection(broad["changed"])
     extra = _star_users(actual, modules, broad["depth"]) - reasons.keys()
     if current is not None:
         extra.intersection_update(current)
