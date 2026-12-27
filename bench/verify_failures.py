@@ -74,8 +74,10 @@ def confirmed(directory: Path, paths: list[str]) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="Reports grouped by full commit ID")
+    parser.add_argument("--manifest", type=Path, default=Path(__file__).with_name("impact-failures.json"),
+                        help="Expected outcomes, e.g. bench/impact-validation.json")
     args = parser.parse_args()
-    manifest = json.loads(Path(__file__).with_name("impact-failures.json").read_text(encoding="utf-8"))
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     for entry in manifest:
         folder = args.directory / entry["commit"]
         observed = confirmed(folder, list(entry["tests"]))

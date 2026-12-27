@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+- Recover indirect test users through local calls and Python initializers. A new `chain_hint` in hybrid mode counts file crossings without changing symbol evidence.
+- Move likely Python support files into the reserve alongside the full candidate list. Narrow indirect file expansion for mixed edits when all touched declarations in that file have test links.
+- [Rechecked the Packaging miss and 38 new changes](bench/reports/impact-validation.md). On the new sample, both hybrid versions reached 28 of 30 failing files. Priority suggestions fell from 471 to 410. The scorer now separates unmeasured suggestions from checked files without a reproduced failure.
+
 ## 0.12.0
 
 - Hybrid review now retains call and inheritance paths within the requested depth for uncovered declarations and module edits. A nearby unit test no longer crowds out more distant tests reached by calls. Import-only fallback stays local.

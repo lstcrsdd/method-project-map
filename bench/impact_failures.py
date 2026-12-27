@@ -1,6 +1,6 @@
 """Score static impact against repeated historical failures. No external test code is run.
 
-See reports/impact-failures.md for the two-run measurements behind the labels.
+See reports/impact-validation.md and reports/impact-failures.md for the paired runs.
 """
 from __future__ import annotations
 
@@ -37,15 +37,19 @@ def score(rows: list[dict]) -> dict:
               "failing_files": sum(sum(n > 0 for n in r["tests"].values()) for r in rows),
               "failures": sum(sum(r["tests"].values()) for r in rows)}
     for mode in ("files", "symbols", "hybrid", "with_additional"):
-        suggested = hits = failures = 0
+        suggested = hits = failures = checked = 0
         for row in rows:
             paths = row["hybrid"] + row["additional_tests"] if mode == "with_additional" else row[mode]
             suggested += len(paths)
             for path in paths:
-                n = row["tests"].get(path, 0)
+                if path not in row["tests"]:
+                    continue
+                checked += 1
+                n = row["tests"][path]
                 hits += int(n > 0)
                 failures += n
-        result[mode] = {"suggestions": suggested, "file_hits": hits, "case_hits": failures}
+        result[mode] = {"suggestions": suggested, "file_hits": hits, "case_hits": failures,
+                        "checked_without_failure": checked - hits, "unmeasured": suggested - checked}
     return result
 
 
@@ -53,13 +57,17 @@ def replay(directory: Path, cases: list[dict], depth: int) -> dict:
     rows = []
     excluded = []
     for case in cases:
-        if any(n is None for n in case["tests"].values()):
+        # A collection error in one file says nothing about the other files.
+        measured = {p: n for p, n in case["tests"].items() if n is not None}
+        if not measured:
             excluded.append(case["commit"])
             continue
         root = directory / case["project"].split("/")[1]
         data = predict(root, case["commit"], depth)
         data.update(case)
-        data["missed"] = [p for p, n in case["tests"].items() if n and p not in data["hybrid"]]
+        data["tests"] = measured
+        data["excluded_files"] = sorted(set(case["tests"]) - measured.keys())
+        data["missed"] = [p for p, n in measured.items() if n and p not in data["hybrid"]]
         rows.append(data)
     return {"summary": score(rows), "excluded": excluded, "rows": rows}
 
@@ -68,10 +76,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="Local Git clones named click/, packaging/, etc.")
     parser.add_argument("--depth", type=int, default=2)
-    parser.add_argument("--sample", choices=("fresh", "reserve"), default="fresh")
+    parser.add_argument("--sample", choices=("fresh", "reserve", "validation", "audit"), default="fresh")
     args = parser.parse_args()
     if args.depth < 1:
         parser.error("depth must be positive")
-    manifest = json.loads(Path(__file__).with_name("impact-failures.json").read_text(encoding="utf-8"))
+    name = "impact-validation.json" if args.sample in ("validation", "audit") else "impact-failures.json"
+    manifest = json.loads(Path(__file__).with_name(name).read_text(encoding="utf-8"))
     sample = [case for case in manifest if case["sample"] == args.sample]
     print(json.dumps(replay(args.directory.resolve(), sample, args.depth), indent=2))

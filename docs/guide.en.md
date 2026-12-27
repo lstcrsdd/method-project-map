@@ -405,9 +405,13 @@ Use `pmap impact --hybrid --json` for the priority list in `test_candidates`, th
 
 For a wider run, use `pmap impact --hybrid --tests-only --include-additional`. It prints priority paths followed by the reserve, once per file. A `--limit` on this output applies to the combined list. In regular text or MCP (`include_additional: true`), each tier has its own display limit. JSON always contains both tiers.
 
-A nearby test can hide a longer chain of calls. For uncovered declarations and module-level edits, the hybrid pass retains all file paths made up of calls or inheritance within the requested depth (`call_path`). These are file dependencies. Calls along a path can involve different functions in the same file. Import-only paths still use the nearest layer or direct users for mixed edits.
+A `chain_hint` follows specific callers and inheritance links. Only file crossings count toward the depth here. Local helpers can lead to another test even when the changed function has a direct test. A Python class call may run `__init__`, so the ranking can follow the initializer back to class users. This hint never changes the graph or the stricter `--symbols` results.
 
-A matching test name (`name_hint`) can promote an already linked test. For instance, `response-size.ts` matches two consecutive words in `limitResponseSize`, and `test_commands.py` matches a method’s owner `Command`. This is a ranking hint only. [See the paired test runs and remaining misses](../bench/reports/impact-failures.md).
+For uncovered declarations and files with only module-level edits, `call_path` also follows calls and inheritance between files. Different functions in one file can form part of this broader path. For a mixed edit where every changed declaration in that file has a test link, direct file users stay in priority and unrelated indirect users can stay in reserve.
+
+Alongside Python test modules, likely support files such as `conftest.py` and example apps usually go to the reserve. The tool looks for filenames beginning with `test` or ending in `_test.py`, names starting with `test` or `Test`, and the hooks `load_tests` and `runTest`. Edited tests still come first. Check the reserve if your project uses custom test discovery.
+
+A matching test name (`name_hint`) can promote an already linked test. For instance, `response-size.ts` matches two consecutive words in `limitResponseSize`, and `test_commands.py` matches a method’s owner `Command`. This is a ranking hint only. [See the paired test runs and remaining misses](../bench/reports/impact-validation.md).
 
 When no test is in range, the file and hybrid modes check one more step for a hint. For example, a test may import a package root that forwards to a library that imports the changed file. A report with `next_test_depth: 3` means you can repeat with `--depth 3`. Raising the depth may greatly expand the list. [External evaluation and limits](../bench/reports/impact-external.md).
 

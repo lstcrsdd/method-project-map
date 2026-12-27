@@ -1,5 +1,7 @@
 # Which tests actually failed?
 
+This report records [0.12.0](https://github.com/lstcrsdd/method-project-map/tree/591aee9eb8540eedf7e798d5d6381108bf4ac288). The [0.13.0 follow-up](impact-validation.md) covers the Packaging fix, the tests moved into reserve and 38 new comparisons.
+
 **File mode remains the default.** On 32 new comparisons the 0.12.0 hybrid shortlist found 32 of 33 files with reproduced failures. File mode found all 33. Use `pmap impact --hybrid --tests-only --include-additional` to print the priority list first and the reserve immediately after it.
 
 Each experiment holds the tests fixed and changes only the production sources between two historical revisions. A failure counts when the same test ID failed on the parent and passed on the child **twice**. The map never saw the new tests, failure labels or execution logs when predicting. We scored test files, with separate counts for individual test IDs including parameter variants.
