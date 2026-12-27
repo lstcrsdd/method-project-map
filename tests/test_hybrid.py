@@ -488,6 +488,89 @@ class TestHybrid(unittest.TestCase):
         data = review(self.scan(), self.root)
         self.assertEqual(data["test_reasons"]["other.test.ts"], "reexport_hint")
 
+    @needs("javascript")
+    def test_shared_state_is_module_scoped_and_only_a_hybrid_hint(self):
+        self.put("state.js", "let value; export function set(x){value=x} export function get(){return value}")
+        self.put("other.js", "let value; export function set(x){value=x} export function get(){return value}")
+        self.put("job.js", 'import {set as save} from "./state"; export function submit(){save(1)}')
+        self.put("job.test.js", 'import {submit} from "./job"; submit()')
+        self.put("read.test.js", 'import {get} from "./state"; get()')
+        self.put("other.test.js", 'import {get} from "./other"; get()')
+        actual = self.scan()
+        data = review(actual, self.root, ["submit"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"job.test.js": "symbol", "read.test.js": "state_hint"})
+        hint = data["effect_evidence"]["read.test.js"]
+        self.assertEqual((hint["module"], hint["binding"], hint["access"]), ("state.js", "value", "write"))
+        self.assertIn("isolation", format_impact(data))
+        self.assertEqual(review(actual, self.root, ["submit"], symbols=True)["test_candidates"], ["job.test.js"])
+        self.assertEqual(review(actual, self.root, ["job.js"])["test_candidates"], ["job.test.js"])
+        self.assertEqual(review(actual, self.root, ["submit"], hybrid=True, depth=1)["test_candidates"],
+                         ["job.test.js"])
+        for node in actual.nodes:
+            node.module_state = None
+        self.assertEqual(review(actual, self.root, ["submit"], hybrid=True)["test_candidates"], ["job.test.js"])
+
+    @needs("typescript")
+    def test_readers_need_a_writer_and_callback_needs_a_common_accessor(self):
+        for name in ("config", "message"):
+            self.put(name + ".ts", "let store; export function set(x){store=x} export function get(){return store}")
+            self.put(name + ".test.ts", f'import {{get, set}} from "./{name}"; get(); set(1);')
+        self.put("reader.test.ts", 'import {get} from "./config"; get();')
+        self.put("write.test.ts", 'import {set} from "./config"; set(1);')
+        self.put("handler.ts", 'import {get} from "./message"; export function handle(){return get()}')
+        self.put("handler.test.ts", 'import {handle} from "./handler"; handle();')
+        self.put("api.ts", 'import {get} from "./config"; export function check(x){return get()}')
+        self.put("factory.ts", 'import {get} from "./config"; import {handle} from "./handler"; '
+                 'function init(){get()} export function make(){init(); return {run(){handle()}}}')
+        self.put("api.test.ts", 'import {make} from "./factory"; import {check} from "./api"; check(make());')
+        actual = self.scan()
+        data = review(actual, self.root, ["check"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"api.test.ts": "symbol", "config.test.ts": "state_hint",
+                                               "message.test.ts": "state_hint"})
+        evidence = data["effect_evidence"]["message.test.ts"]
+        self.assertEqual(evidence["context"]["handler"], "sym:handler.ts:handle")
+        self.assertEqual(review(actual, self.root, ["handle"], hybrid=True)["test_reasons"]["api.test.ts"],
+                         "callback_hint")
+        self.put("factory.ts", 'import {handle} from "./handler"; export function make(){return {run(){handle()}}}')
+        self.assertNotIn("message.test.ts", review(self.scan(), self.root, ["check"], hybrid=True)["test_reasons"])
+
+    @needs("typescript")
+    def test_edited_test_setting_state_can_affect_other_tests(self):
+        self.put("settings.ts", "const flags = new Map(); export function put(){flags.set(1, true)} "
+                 "export function read(){return flags.get(1)}")
+        self.put("setup.test.ts", 'import {put} from "./settings";')
+        self.put("consumer.test.ts", 'import {read} from "./settings"; read();')
+        self.baseline()
+        self.put("setup.test.ts", 'import {put} from "./settings"; put();')
+        data = review(self.scan(), self.root)
+        self.assertEqual(data["test_reasons"], {"setup.test.ts": "edited", "consumer.test.ts": "state_hint"})
+        self.assertEqual(data["effect_evidence"]["consumer.test.ts"]["binding"], "flags")
+
+    @needs("typescript")
+    def test_removed_write_uses_parent_state_without_resurrecting_deleted_suites(self):
+        self.put("store.ts", "let value; export function set(x){value=x} export function get(){return value}")
+        self.put("use.ts", 'import {set} from "./store";\nexport function update(){set(1)}')
+        self.put("read.test.ts", 'import {get} from "./store"; get()')
+        self.put("deleted.test.ts", 'import {get} from "./store"; get()')
+        self.baseline()
+        self.put("use.ts", "export function update(){}")
+        (self.root / "deleted.test.ts").unlink()
+        data = review(self.scan(), self.root)
+        self.assertEqual(data["test_reasons"], {"read.test.ts": "state_hint"})
+        self.assertEqual(data["effect_evidence"]["read.test.ts"]["commit"], data["baseline"]["commit"])
+
+    @needs("typescript")
+    def test_index_tests_only_match_the_corresponding_directory(self):
+        for name in ("jobs", "queues"):
+            (self.root / name).mkdir()
+            self.put(name + "/index.ts", f"export function {name}() {{}}")
+            self.put(name + "/index.test.ts", 'import "../index";')
+        self.put("index.ts", 'export * from "./jobs"; export * from "./queues";')
+        self.put("direct.test.ts", 'import {jobs} from "./jobs"; jobs();')
+        data = review(self.scan(), self.root, ["jobs"], hybrid=True)
+        self.assertEqual(data["test_reasons"]["jobs/index.test.ts"], "name_hint")
+        self.assertEqual(data["additional_tests"], ["queues/index.test.ts"])
+
     def baseline(self):
         if not shutil.which("git"):
             self.skipTest("git required")

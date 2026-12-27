@@ -297,6 +297,13 @@
             "null"
           ]
         },
+        "module_state": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"minLength": 1},
+          "additionalProperties": {"enum": ["read", "write", "read_write"]},
+          "description": "Syntactic access to mutable module variables in JS/TS. A ranking hint only."
+        },
         "docstring_summary": {
           "type": [
             "string",

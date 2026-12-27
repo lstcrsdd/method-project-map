@@ -154,10 +154,11 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
     # a direct consumer, never to an arbitrary substring of the import.
     changed = {locations[key] for key in selected if locations[key].endswith(_JS_EXTS)}
     if changed and depth >= 2:
-        consumers = {PurePosixPath(p).stem for p, targets in files.items()
+        consumers = {_js_name(p) for p, targets in files.items()
                      if p.endswith(_JS_EXTS) and not is_test_path(p) and changed.intersection(targets)}
+        consumers.discard("")
         for path in tests - result.keys():
-            if path.endswith(_JS_EXTS) and _test_name(path) in consumers:
+            if path.endswith(_JS_EXTS) and _js_name(path) in consumers:
                 result[path] = "name_hint"
     return result
 
@@ -167,6 +168,12 @@ def _test_name(path: str) -> str:
     if path.endswith(_JS_EXTS):
         return re.sub(r"[._-](?:test|spec)$", "", stem)
     return stem.removesuffix("_test").removesuffix(".test").removesuffix(".spec")
+
+
+def _js_name(path: str) -> str:
+    """index.js and index.test.ts describe their directory, not every index."""
+    stem = _test_name(path)
+    return PurePosixPath(path).parent.name if stem == "index" else stem
 
 
 def _words(name: str) -> tuple[str, ...]:
@@ -260,7 +267,9 @@ def _matching_names(actual: ActualMap, selected: set[str], tests: set[str]) -> s
     for node in actual.nodes:
         if node.id in selected and node.location:
             names.add(node.name.lstrip("_"))
-            names.add(PurePosixPath(node.location.path).stem.lstrip("_"))
+            path = node.location.path
+            name = _js_name(path) if path.endswith(_JS_EXTS) else PurePosixPath(path).stem
+            names.add(name.lstrip("_"))
             owners.add(node.parent_id)
     names.discard("")
     # A test file can describe one concept in a longer identifier. Index
@@ -282,9 +291,9 @@ def _matching_names(actual: ActualMap, selected: set[str], tests: set[str]) -> s
             if node.name[5:].lstrip("_") in names:
                 matches.add(node.location.path)
     for path in tests:
-        test_name = _test_name(path)
+        test_name = _js_name(path) if path.endswith(_JS_EXTS) else _test_name(path)
         words = _words(test_name)
-        if test_name.lstrip("_") in names or (len("".join(words)) >= 4 and words in phrases):
+        if test_name and (test_name.lstrip("_") in names or (len("".join(words)) >= 4 and words in phrases)):
             matches.add(path)
     return matches
 
@@ -452,15 +461,20 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
 
 
 def apply_selection(report: dict, focused: dict, reasons: dict[str, str],
-                    previous: dict[str, str] | None = None) -> None:
+                    previous: dict[str, str] | None = None, *, effects: dict[str, dict] | None = None) -> None:
     """Rank current and historical paths once. Always preserve the full candidate union."""
     priority = ("edited", "symbol", "chain_hint", "nearest_file", "call_path",
-                "usage_hint", "name_hint", "file_fallback", "reexport_hint", "additional")
+                "callback_hint", "state_hint", "usage_hint", "name_hint", "file_fallback", "reexport_hint", "additional")
     for path, reason in (previous or {}).items():
         if path not in reasons or priority.index(reason) < priority.index(reasons[path]):
             reasons[path] = reason
-    # A name alone should never suppress the wider fallback.
-    hints = {"additional", "edited", "name_hint", "usage_hint", "reexport_hint"}
+    for path, evidence in (effects or {}).items():
+        reason = evidence["reason"]
+        if path not in reasons or priority.index(reason) < priority.index(reasons[path]):
+            reasons[path] = reason
+            report.setdefault("effect_evidence", {})[path] = evidence
+    # A hint alone should never suppress the wider fallback.
+    hints = {"additional", "edited", "name_hint", "usage_hint", "reexport_hint", "callback_hint", "state_hint"}
     if report.get("history_error") or set(reasons.values()) <= hints:
         for path in reasons:
             if reasons[path] == "additional":

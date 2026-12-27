@@ -152,6 +152,50 @@ class ResolutionTestCase(unittest.TestCase):
 
 
 @needs("javascript", "typescript")
+class TestModuleEffects(ResolutionTestCase):
+    def test_module_binding_modes_and_shadowing_survive_round_trip(self):
+        actual = self.scan({"store.ts": """
+let value = 0;
+const cache = new Map<string, number>();
+const untouched = [];
+export function write(next: number) { value = next; cache.set('x', next); }
+export function read() { return [value, cache.get('x'), untouched.length]; }
+export function update() { value++; cache.clear(); }
+export function shadow(value: number) { const cache = new Map(); cache.set('x', value); }
+export function nested() { return (value: number) => value + 1; }
+export function destructure({value}: {value: number}) { return value; }
+export function field() { return {value: 42}; }
+"""})
+        doc = actual.to_dict()
+        state = {n.name: n.module_state for n in ActualMap.from_dict(doc).nodes if n.module_state}
+        self.assertEqual(state, {
+            "read": {"value": "read", "cache": "read"},
+            "write": {"value": "write", "cache": "write"},
+            "update": {"value": "read_write", "cache": "write"},
+        })
+        for invalid in ({}, {"x": "maybe"}, {"": "read"}, {"x": []}, ["read"]):
+            doc["nodes"][0]["module_state"] = invalid
+            self.assertTrue(any("module_state" in err for err in validate_pmf_document(doc)))
+
+    def test_object_method_is_deferred_and_excludes_shadowed_and_type_only_calls(self):
+        actual = self.scan({
+            "lib.ts": "export function load() {}",
+            "service.ts": """import {load as fetchValue, type load as typeOnly} from "./lib";
+export function factory() { return {run() { return fetchValue(); }}; }
+export function local() { return {run(fetchValue) { return fetchValue(); }}; }
+export function invalid() { return {run() { return typeOnly(); }}; }
+export function normal() { return fetchValue(); }""",
+        })
+        self.assertCountEqual([(e.from_id, e.confidence, e.candidates) for e in actual.edges
+                               if e.kind == "calls" and e.to_id == "sym:lib.ts:load"], [
+            ("sym:service.ts:factory", "inferred", ["sym:lib.ts:load"]),
+            ("sym:service.ts:normal", "resolved", None),
+        ])
+        self.assertEqual(only_call(self, actual, "sym:service.ts:factory", "fetchValue").source,
+                         "tree-sitter-js-object-method")
+
+
+@needs("javascript", "typescript")
 class TestCallbackReceivers(ResolutionTestCase):
     def test_interface_extension_does_not_restore_type_only_import_at_runtime(self):
         actual = self.scan({

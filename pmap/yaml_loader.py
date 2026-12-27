@@ -267,6 +267,13 @@ def validate_pmf_document(doc: dict[str, Any], schema_path: str | Path | None = 
                         errors.append(f"nodes[{idx}].{req_field} must be a non-empty string")
                 if node.get("kind") not in ("module", "class", "function", "method"):
                     errors.append(f"nodes[{idx}].kind invalid: {node.get('kind')!r}")
+                if "module_state" in node:
+                    state = node["module_state"]
+                    if not isinstance(state, dict) or not state or not all(
+                        isinstance(k, str) and k and v in ("read", "write", "read_write")
+                        for k, v in state.items()
+                    ):
+                        errors.append(f"nodes[{idx}].module_state must map names to access modes")
                 ext = node.get("external")
                 if not isinstance(ext, bool):
                     errors.append(f"nodes[{idx}].external must be a boolean")

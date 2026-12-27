@@ -61,6 +61,7 @@ class ActualNode:
     signature: str | None = None
     docstring_summary: str | None = None
     location: CodeLocation | None = None
+    module_state: dict[str, str] | None = None  # module-local variable -> syntactic access mode
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -73,6 +74,7 @@ class ActualNode:
             "signature": self.signature,
             "docstring_summary": self.docstring_summary,
             "location": self.location.to_dict() if self.location else None,
+            **({"module_state": dict(self.module_state)} if self.module_state else {}),
         }
 
     @classmethod
@@ -87,6 +89,7 @@ class ActualNode:
             external=bool(data.get("external", False)),
             signature=data.get("signature"),
             docstring_summary=data.get("docstring_summary"),
+            module_state=dict(data["module_state"]) if data.get("module_state") else None,
             location=loc,
         )
 

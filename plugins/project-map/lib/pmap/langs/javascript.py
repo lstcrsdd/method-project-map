@@ -5,10 +5,12 @@ from __future__ import annotations
 import re
 from typing import List, Optional
 
+from pmap.langs import js_effects
 from pmap.langs.base import (RESULT, UNTRACKED, Call, Decl, FileFacts, Import, base_type_name, end_line_of, line_of,
                              parser_for, preceding_comment, result_type_name, squash, text)
 
 STAR_EXPORT = "tree-sitter-js-star-export"
+OBJECT_METHOD = "tree-sitter-js-object-method"
 GRAMMAR_BY_EXT = {".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx",
                   ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript"}
 
@@ -38,6 +40,7 @@ class _Extractor:
         self.src = src
         self.facts = facts
         self._constructors = None
+        self.type_imports = set()
 
     def t(self, node) -> str:
         return text(node, self.src)
@@ -45,6 +48,7 @@ class _Extractor:
     # ---------------------------------------------------------------- top level
 
     def program(self, root) -> None:
+        self.module_names = js_effects.module_names(root, self.src)
         first = root.named_children[0] if root.named_children else None
         if first is not None and is_comment(first):
             from pmap.langs.base import doc_summary
@@ -52,6 +56,11 @@ class _Extractor:
             self.facts.doc = doc_summary(self.t(first))
         for node in root.named_children:
             self.statement(node, exported=False)
+        written = {k for d in self.facts.decls for k, v in d.module_state.items() if v != "read"}
+        for decl in self.facts.decls:
+            decl.module_state = {k: v for k, v in decl.module_state.items() if k in written}
+        if self.type_imports:
+            self.facts.calls = [c for c in self.facts.calls if not (c.deferred and c.chain[0] in self.type_imports)]
         # calls made at the top level of the file (module initialisation, React renders, scripts)
         for node in root.named_children:
             if node.type not in ("class_declaration", "abstract_class_declaration", "function_declaration",
@@ -100,7 +109,12 @@ class _Extractor:
                         name = spec.child_by_field_name("name")
                         alias = spec.child_by_field_name("alias")
                         imported = self.t(name)
-                        imp.names.append((imported, self.t(alias) if alias is not None else imported))
+                        local = self.t(alias) if alias is not None else imported
+                        imp.names.append((imported, local))
+                        if imp.type_only or any(c.type == "type" for c in spec.children):
+                            self.type_imports.add(local)
+        if imp.type_only and imp.default:
+            self.type_imports.add(imp.default)
         self.facts.imports.append(imp)
 
     def export_statement(self, node) -> None:
@@ -285,6 +299,8 @@ class _Extractor:
                 cls.field_types[self.t(pattern)] = ptype
 
     def locals(self, body, decl: Decl) -> None:
+        if not self.facts.syntax_errors:
+            js_effects.collect(body.parent, decl, self.src, self.facts, self.module_names)
         for node in _walk_same_function(body):
             if node.type == "variable_declarator":
                 name_node = node.child_by_field_name("name")

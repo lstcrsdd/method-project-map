@@ -127,6 +127,7 @@ class Resolver:
             self.nodes[node_id] = ActualNode(
                 id=node_id, kind=decl.kind, name=name, qualified_name=self.qualified(facts, decl, parts),
                 parent_id=parent_id, signature=decl.signature, docstring_summary=decl.doc,
+                module_state=decl.module_state or None,
                 location=CodeLocation(rel, decl.line_start, decl.line_end, fhash))
             self.edge(parent_id, node_id, "contains", "resolved", rel, decl.line_start, facts)
             if decl.parent is None and not decl.receiver:
@@ -835,6 +836,12 @@ class _FileEnv:
         caller = call.caller.node_id if call.caller is not None else self.mod_id
         chain, line, expr = call.chain, call.line, ".".join(call.chain)
         head = chain[0]
+        if call.deferred:
+            target = self.lookup(head)
+            if target and target[0] == "sym" and self.r.decl_by_id[target[1]].kind == "function":
+                self.r.edge(caller, target[1], "calls", "inferred", self.f.rel_path, line, self.f,
+                            expr, candidates=[target[1]], source=javascript.OBJECT_METHOD)
+            return
         cls = self.r.enclosing_class(call.caller)
         var_type = call.caller.var_types.get(head) if call.caller is not None else None
         if call.receiver_type is not None:
