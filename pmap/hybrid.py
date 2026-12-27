@@ -54,6 +54,43 @@ def _nearest(edges: dict[str, set[str]], tests: set[str], sources: set[str], dep
     return tests.intersection(seen)
 
 
+def _chain_tests(callers: dict[str, set[str]], locations: dict[str, str], selected: set[str],
+                 tests: set[str], depth: int) -> set[str]:
+    """Follow specific callers, charging only file crossings against the file budget."""
+    # 0-1 BFS. A later route through local helpers can cost less than the first
+    # route to a symbol. Finalize each symbol only when it leaves the deque.
+    queue = deque((key, 0) for key in selected)
+    visited = set()
+    result = set()
+    while queue:
+        key, distance = queue.popleft()
+        if key in visited:
+            continue
+        visited.add(key)
+        path = locations[key]
+        if path in tests:
+            result.add(path)
+        for caller in callers.get(key, ()):
+            if locations[caller] == path:
+                queue.appendleft((caller, distance))
+            elif distance < depth:
+                queue.append((caller, distance + 1))
+    return result
+
+
+def _python_support(actual: ActualMap, tests: set[str]) -> set[str]:
+    """Recognize likely fixtures and sample apps alongside Python test modules."""
+    python = {p for p in tests if p.endswith(".py")}
+    support = {p for p in python if not PurePosixPath(p).stem.startswith("test")
+               and not p.endswith("_test.py")}
+    for node in actual.nodes:
+        if node.location and node.location.path in support and (
+                node.name.startswith(("test", "Test")) or node.name in ("load_tests", "runTest")):
+            support.remove(node.location.path)
+    # A project may use its own discovery conventions.
+    return support if python - support else set()
+
+
 def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: set[str],
               depth: int) -> dict[str, str]:
     """A nearby import must not mask stronger paths through calls or inheritance."""
@@ -61,15 +98,25 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
     symbols: dict[str, set[str]] = defaultdict(set)
     files: dict[str, set[str]] = defaultdict(set)
     callers: dict[str, set[str]] = defaultdict(set)
+    by_symbol: dict[str, set[str]] = defaultdict(set)
     for edge in dependency_edges(actual):
         src, dst = locations.get(edge.from_id), locations.get(edge.to_id)
         if src and dst:
             symbols[edge.from_id].add(edge.to_id)
+            if edge.kind != "imports":
+                by_symbol[edge.to_id].add(edge.from_id)
             if src != dst:
                 files[src].add(dst)
                 if edge.kind != "imports":
                     callers[dst].add(src)
 
+    # A Python class call normally runs __init__. This is a ranking hint
+    # only. Do not write a synthetic edge to the map or symbol evidence.
+    for node in actual.nodes:
+        if (node.kind == "method" and node.name == "__init__" and node.parent_id in locations
+                and locations.get(node.id, "").endswith(".py")):
+            by_symbol[node.id].add(node.parent_id)
+    chains = _chain_tests(by_symbol, locations, selected, tests, depth)
     starts = {key for key, path in locations.items() if path in tests}
     reached = _distances(symbols, starts, depth)
     uncovered = {locations[key] for key in selected if key not in reached}
@@ -78,9 +125,13 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
     nearest.update(p for p in tests if outside.intersection(files.get(p, ())))
     # For calls and inheritance, a unit test at distance one must not hide
     # integration tests at distance two. Keep imports on the nearest layer.
-    strong = tests.intersection(_distances(callers, uncovered | outside, depth))
+    # In a mixed edit with a test for every selected declaration in a
+    # file, avoid expanding unrelated calls via that file's other symbols.
+    module_only = outside - {locations[key] for key in selected}
+    strong = tests.intersection(_distances(callers, uncovered | module_only, depth))
     result = dict.fromkeys(nearest, "nearest_file")
     result.update(dict.fromkeys(strong - nearest, "call_path"))
+    result.update(dict.fromkeys(chains, "chain_hint"))
     return result
 
 
@@ -134,21 +185,24 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
     if current is not None:
         allowed.intersection_update(current)
     selected = {s["id"] for s in focused["symbols"]}
+    edited = allowed.intersection(broad["changed"])
     reasons = dict.fromkeys(allowed, "additional")
     if not selected or broad["scan_errors"] or broad["missing_grammars"]:
         reasons.update(dict.fromkeys(allowed, "file_fallback"))
     elif allowed:
+        allowed -= _python_support(actual, allowed)
         reasons.update(dict.fromkeys(_matching_names(actual, selected, allowed), "name_hint"))
         reasons.update(_fallback(actual, selected, outside, allowed, broad["depth"]))
     reasons.update(dict.fromkeys(allowed.intersection(focused["test_candidates"]), "symbol"))
-    reasons.update(dict.fromkeys(allowed.intersection(broad["changed"]), "edited"))
+    reasons.update(dict.fromkeys(edited, "edited"))
     return reasons
 
 
 def apply_selection(report: dict, focused: dict, reasons: dict[str, str],
                     previous: dict[str, str] | None = None) -> None:
     """Rank current and historical paths once. Always preserve the full candidate union."""
-    priority = ("edited", "symbol", "nearest_file", "call_path", "name_hint", "file_fallback", "additional")
+    priority = ("edited", "symbol", "chain_hint", "nearest_file", "call_path",
+                "name_hint", "file_fallback", "additional")
     for path, reason in (previous or {}).items():
         if path not in reasons or priority.index(reason) < priority.index(reasons[path]):
             reasons[path] = reason

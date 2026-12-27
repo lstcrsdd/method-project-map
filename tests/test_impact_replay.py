@@ -65,19 +65,26 @@ class TestExternalReplay(unittest.TestCase):
         commit = self.commit({"src/api.py": "def one(): return 2\n", "test_old.py": "pass\n",
                               "test_new.py": "import api\napi.one()\n"})
         cases = [{"project": "demo/" + self.root.name, "commit": commit,
-                  "tests": {"test_old.py": 3, "test_new.py": 1}},
+                  "tests": {"test_old.py": 3, "test_new.py": 1, "test_error.py": None}},
                  {"project": "demo/missing", "commit": "no-import", "tests": {"test_error.py": None}}]
         result = replay(self.root.parent, cases, 2)
         self.assertEqual(result["excluded"], ["no-import"])
         self.assertEqual(result["summary"]["failing_files"], 2)
         self.assertEqual(result["summary"]["failures"], 4)
-        self.assertEqual(result["summary"]["hybrid"], {"suggestions": 1, "file_hits": 1, "case_hits": 3})
+        self.assertEqual(result["rows"][0]["excluded_files"], ["test_error.py"])
+        self.assertEqual(result["summary"]["checked_files"], 2)
+        self.assertEqual(result["summary"]["hybrid"], {"suggestions": 1, "file_hits": 1, "case_hits": 3,
+                                                       "checked_without_failure": 0, "unmeasured": 0})
         self.assertEqual(result["rows"][0]["missed"], ["test_new.py"])
 
     def test_zero_failure_runs_and_reserve_are_counted(self):
         result = score([{"tests": {"a": 0, "b": 2}, "files": ["a", "b"], "symbols": [],
                          "hybrid": ["a"], "additional_tests": ["b"]},
-                        {"tests": {"a": 0}, "files": ["a"], "symbols": [],
-                         "hybrid": ["a"], "additional_tests": []}])
-        self.assertEqual(result["hybrid"], {"suggestions": 2, "file_hits": 0, "case_hits": 0})
-        self.assertEqual(result["with_additional"], {"suggestions": 3, "file_hits": 1, "case_hits": 2})
+                        {"tests": {"a": 0}, "files": ["a", "unknown"], "symbols": [],
+                         "hybrid": ["a"], "additional_tests": ["unknown"]}])
+        self.assertEqual(result["hybrid"], {"suggestions": 2, "file_hits": 0, "case_hits": 0,
+                                            "checked_without_failure": 2, "unmeasured": 0})
+        self.assertEqual(result["with_additional"], {"suggestions": 4, "file_hits": 1, "case_hits": 2,
+                                                     "checked_without_failure": 2, "unmeasured": 1})
+        self.assertEqual(result["files"]["unmeasured"], 1)
+        self.assertEqual(result["files"]["checked_without_failure"], 2)
