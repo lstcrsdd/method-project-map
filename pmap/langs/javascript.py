@@ -108,9 +108,6 @@ class _Extractor:
         is_default = any(not c.is_named and self.t(c) == "default" for c in node.children)
         if source is not None:  # re-export
             imp = Import(line=line_of(node), target=_string_value(self, source), reexport=True)
-            # Some TS grammars recover the type keyword in export type * as ERROR.
-            imp.type_only = any(c.type == "type" or (c.type == "ERROR" and self.t(c) == "type")
-                                for c in node.children)
             clause = next((c for c in node.named_children if c.type == "export_clause"), None)
             ns = next((c for c in node.named_children if c.type == "namespace_export"), None)
             if clause is not None:
@@ -123,6 +120,9 @@ class _Extractor:
                 imp.alias = self.t(ident) if ident is not None else None
             else:
                 imp.wildcard = True  # export * from
+                # Some TS grammars recover the type keyword in export type * as ERROR.
+                imp.type_only = any(c.type == "type" or (c.type == "ERROR" and self.t(c) == "type")
+                                    for c in node.children)
             self.facts.imports.append(imp)
             return
         if decl is not None:

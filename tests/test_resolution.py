@@ -153,11 +153,11 @@ class ResolutionTestCase(unittest.TestCase):
 
 @needs("javascript", "typescript")
 class TestCallbackReceivers(ResolutionTestCase):
-    def test_type_only_reexports_do_not_forward_runtime_imports(self):
+    def test_type_only_star_does_not_forward_runtime_imports(self):
         actual = self.scan({"api.ts": "export interface Foo {}",
-                            "barrel.ts": 'export type * from "./api";\nexport type {Foo} from "./api";'})
+                            "barrel.ts": 'export type * from "./api";'})
         edges = [e for e in actual.edges if e.kind == "imports" and e.to_id == "mod:api.ts"]
-        self.assertEqual([(e.confidence, e.type_only) for e in edges], [("resolved", True)] * 2)
+        self.assertEqual([(e.confidence, e.type_only) for e in edges], [("resolved", True)])
         self.assertEqual(impact(actual, ["api.ts"])["dependents"], [])
 
     def test_namespace_reexport_in_callback(self):

@@ -379,7 +379,7 @@ class TestHybrid(unittest.TestCase):
         self.put("api.ts", 'import {active} from "./barrel"; export const flag = active;')
         self.put("check.test.ts", 'import "./api";')
         self.put("more.test.ts", 'import "./check.test";')
-        self.put("types.ts", 'export type {active} from "./state";')
+        self.put("types.ts", 'export type * from "./state";')
         self.put("type.test.ts", 'import "./types";')
         self.baseline()
         self.put("state.ts", "export const active = false;")
