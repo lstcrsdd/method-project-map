@@ -361,7 +361,8 @@ def _star_users(actual: ActualMap, modules: set[str], depth: int) -> dict[str, s
     locations = {key: n.location.path for key, n in nodes.items()}
     users: dict[str, set[str]] = defaultdict(set)
     barrels = set()
-    forwarding = set()
+    stars = defaultdict(set)
+    runtime = defaultdict(set)
     links = defaultdict(list)
     calls = defaultdict(lambda: defaultdict(set))
     tests = {path for path in set(locations.values()) if is_test_path(path)}
@@ -371,9 +372,11 @@ def _star_users(actual: ActualMap, modules: set[str], depth: int) -> dict[str, s
             continue
         users[dst].add(src)
         if edge.source == STAR_EXPORT and edge.kind == "imports":
-            forwarding.add(src)
+            stars[src].add(dst)
             if dst in modules:
                 barrels.add(src)
+        else:
+            runtime[src].add(dst)
         if src in tests:
             links[src].append((dst, edge))
     if not barrels:
@@ -384,6 +387,10 @@ def _star_users(actual: ActualMap, modules: set[str], depth: int) -> dict[str, s
     # the budget for discovering tests. Keep paths through parse errors.
     affected = _distances(users, modules, len(users))
     incomplete = _distances(users, errors, len(users))
+    # An unrelated export alongside an ordinary import of the change
+    # does not make the importing module a forwarding path.
+    forwarding = {src for src, targets in stars.items()
+                  if targets & barrels and runtime[src].isdisjoint(affected)}
     for edge in actual.edges:
         src = locations.get(edge.from_id)
         if src not in tests or edge.kind != "calls" or not edge.target_symbol:

@@ -248,7 +248,7 @@ pmap check . --json       # machine-readable report
 pmap check . --strict     # exit code 1 when there are violations (for CI)
 ```
 
-Only confirmed links count. Imports made only for type checking (`if TYPE_CHECKING:`) are left out unless you pass `--include-type-only`.
+Only confirmed links count. Use `--include-type-only` to count type-only dependencies such as imports under `if TYPE_CHECKING:` and TypeScript interface extension.
 
 A working example lives in [`examples/`](../examples): `pmap serve examples/toy_project --design examples/design.yaml --open` shows one deliberate violation (`ui → db`).
 
@@ -406,6 +406,10 @@ The priority list starts with edited tests (`edited`) and tests connected to cha
 For JavaScript and TypeScript, a partial parse in a separate config or test file still triggers a warning. Hybrid mode keeps its shortlist when partial parses are outside the changed files and the known runtime dependencies of those files and candidate tests. A partially parsed test stays in the priority list. If another fully parsed candidate depends on that test, the wide fallback applies. An untyped call with the changed method’s name in the same file keeps file-level coverage. It never proves a call to that method. At depth two or higher a linked test can also match the exact file name of a direct consumer. For example, `rank-test.js` can exercise a comparator that `rank.js` passes as a value.
 
 When a JS or TS edit includes module-level lines, `reexport_hint` can add tests through an explicit `export *` of that file. At depth two or higher, hybrid allows one extra step for that re-export. Depth one stays direct. File and symbol traversals keep their normal depth. [See the paired JS and TS runs](../bench/reports/impact-js.md).
+
+For example, suppose a test imports `read as load` through two index files that also re-export the changed `write` module. If `load()` resolves to an independent `read` definition, the test can move to the reserve. Every relevant route must have this evidence for every imported name. Namespace imports, incomplete paths and calls back into changed code keep the wider selection. A stronger reason in either Git revision takes precedence. [See the TypeScript replay](../bench/reports/impact-ts.md).
+
+A JS or TS `usage_hint` can also flag a test calling a named import from a module that constructs the changed method's class and uses `.bind()` on a method with that name. Verify the receiver before relying on the hint. TypeScript interface extension stays on the map as a type-only link. Run the TypeScript checker separately for type changes.
 
 Use `pmap impact --hybrid --json` for the priority list in `test_candidates`, the remaining paths in `additional_tests` and the reason per path in `test_reasons`. The two lists together preserve the candidates found by either traversal. `symbol_evidence` records declarations and links, including a separate section under `baseline` for former callers. The shortlist can miss dynamic calls and dependencies beyond the chosen depth. Run the full suite before merging.
 

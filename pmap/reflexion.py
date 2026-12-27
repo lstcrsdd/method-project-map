@@ -168,7 +168,7 @@ def _owning_module_id(node_id: str, nodes_by_id: dict[str, ActualNode]) -> str:
 def check_reflexion(design: DesignMap, actual: ActualMap, include_type_only: bool = False) -> ReflexionReport:
     """Run the Murphy & Notkin Reflexion Model comparison.
 
-    Only `resolved` edges are lifted to subsystems. Imports used purely for type checking are
+    Only `resolved` edges are lifted to subsystems. Links used purely for type checking are
     skipped unless `include_type_only` is set. Everything left out is counted in `warnings`.
     """
     nodes_by_id: dict[str, ActualNode] = {n.id: n for n in actual.nodes}
