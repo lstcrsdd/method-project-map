@@ -73,7 +73,19 @@ def prepare(clones, case, dest, *, fixed=False, hidden=False):
             continue
         revision = fix if (src and fixed) or (p == case["hidden"] and hidden) else parent
         paths[p] = f"{revision}:{p}"
-    if case["hidden"] not in paths:
+    if "smoke" in case:
+        # Some projects require their own test runner. For these cases the
+        # manifest contains two small, separate node:test programs instead.
+        if case["public"] != ["tests/public.test.mjs"] or case["hidden"] != "tests/hidden.test.mjs":
+            raise ValueError("Unexpected smoke test paths")
+        for label in ("public", "hidden"):
+            path = f"tests/{label}.test.mjs"
+            if path in paths:
+                raise ValueError(f"Smoke test would overwrite {path}")
+        label = "hidden" if hidden else "public"
+        (dest / "tests").mkdir()
+        (dest / f"tests/{label}.test.mjs").write_text(case["smoke"][label], encoding="utf-8")
+    elif case["hidden"] not in paths:
         raise ValueError("Held-out file must also exist in the parent revision")
     # Keep one process per snapshot instead of starting git for every file.
     requests = b"".join(os.fsencode(spec) + b"\n" for spec in paths.values())

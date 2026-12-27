@@ -40,8 +40,14 @@ def check_types(root, case):
                    "--follow-imports=silent", "--ignore-missing-imports", "--no-incremental",
                    "--cache-dir=/dev/null", "--no-pretty", "--show-error-codes", filename]
         else:
-            cmd = ["node", _tool("PMAP_TRIAL_TSC"), "--noEmit", "--strict", "--skipLibCheck",
-                   "--target", "ES2022", "--module", "NodeNext", "--moduleResolution", "NodeNext",
+            module, resolver = ("ESNext", "Bundler") if case.get("bundler") else ("NodeNext", "NodeNext")
+            options = [] if case.get("check_declarations") else ["--skipLibCheck"]
+            if case.get("bundler"):
+                options.append("--allowImportingTsExtensions")
+            if case.get("exact_optional"):
+                options.append("--exactOptionalPropertyTypes")
+            cmd = ["node", _tool("PMAP_TRIAL_TSC"), "--noEmit", "--strict", *options,
+                   "--target", "ES2022", "--module", module, "--moduleResolution", resolver,
                    "--pretty", "false", filename]
         with (root / filename).open("x", encoding="utf-8") as probe:
             probe.write(case["type_probe"])
@@ -54,7 +60,8 @@ def check_types(root, case):
                   and re.search(r"^Found \d+ errors? in \d+ files? \(checked 1 source file\)", log, re.M))
     else:
         passed = not log.strip()
-        failed = result.returncode in (1, 2) and re.search(r"^probe\.ts\(\d+,\d+\): error TS\d+:", log, re.M)
+        location = r"^.+\.[cm]?tsx?" if case.get("check_declarations") else r"^probe\.ts"
+        failed = result.returncode in (1, 2) and re.search(location + r"\(\d+,\d+\): error TS\d+:", log, re.M)
     if result.returncode == 0 and passed:
         return 0, log
     if failed:
