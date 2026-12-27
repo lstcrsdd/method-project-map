@@ -11,10 +11,11 @@ from .batch_metrics import _score
 from .pilot_metrics import USAGE
 
 MODES = ("baseline", "direct", "alternatives")
+LOCALIZATION_MODES = ("baseline", "alternatives", "localized")
 
 
-def _validate(rows):
-    triples = _triples(rows, MODES)
+def _validate(rows, modes=MODES):
+    triples = _triples(rows, modes)
     repeats = {}
     for (task, repeat), group in triples.items():
         repeats.setdefault(task, set()).add(repeat)
@@ -50,16 +51,16 @@ def _task_comparison(groups, candidate, reference):
     return dict(won=won, lost=lost, tied=len(ties), tied_uncached_per_attempt_ratio=ratio)
 
 
-def summarize(rows: list[dict], *, rounds: int = 10000, seed: int = 7) -> dict:
+def summarize(rows: list[dict], *, modes=MODES, rounds: int = 10000, seed: int = 7) -> dict:
     """Preserve the all-attempt verdict and add descriptive task-level comparisons."""
-    triples = _validate(rows)
-    result = _score(rows, MODES, rounds, seed)
+    triples = _validate(rows, modes)
+    result = _score(rows, modes, rounds, seed)
     for task, group in result["by_task"].items():
         for mode, totals in group.items():
             totals["failed_repeats"] = [i for i in (1, 2, 3) if not triples[task, i][mode]["success"]]
     result["task_comparisons"] = {
         f"{candidate}_vs_{reference}": _task_comparison(result["by_task"].values(), candidate, reference)
-        for index, candidate in enumerate(MODES) for reference in MODES[:index]
+        for index, candidate in enumerate(modes) for reference in modes[:index]
     }
     return result
 
@@ -67,9 +68,12 @@ def summarize(rows: list[dict], *, rounds: int = 10000, seed: int = 7) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("attempts", type=Path, help="Sanitized three-mode attempts in a JSON array")
+    parser.add_argument("--localization", action="store_true",
+                        help="Compare search, alternatives and localized context")
     args = parser.parse_args()
     try:
-        summary = summarize(json.loads(args.attempts.read_text(encoding="utf-8")))
+        summary = summarize(json.loads(args.attempts.read_text(encoding="utf-8")),
+                            modes=LOCALIZATION_MODES if args.localization else MODES)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(summary, indent=2, allow_nan=False))

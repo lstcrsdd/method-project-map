@@ -113,7 +113,7 @@ def _candidates(lines, group, query, quoted, explicit, target):
         yield _Hit(node, lines, found, code.intersection(found), names, reason, target or literal)
 
 
-def _search(nodes, task, root):
+def _search(nodes, task, root, edges=()):
     """Match only mapped local files. Count a term once per declaration for ranking."""
     matches = _matches(nodes, task)
     paths, _ = _references(task, {n.location.path for n in nodes.values()})
@@ -124,6 +124,16 @@ def _search(nodes, task, root):
     if not explicit and (task.strip().removeprefix("./") in paths or task.strip() in nodes):
         return [], {}, False
     query = set(_words(task))
+    # A symptom can name a subclass that only inherits behaviour. Keep
+    # single-name lookups exact, and do not read any additional files.
+    classes = {key for key, why in explicit.items() if why == "name" and nodes[key].kind == "class"
+               and len(query.difference(_words(nodes[key].name))) >= 3}
+    if classes:
+        for edge in edges:
+            if (edge.from_id in classes and edge.to_id in nodes and edge.kind == "inherits"
+                    and edge.confidence == "resolved"
+                    and nodes[edge.from_id].location.path == nodes[edge.to_id].location.path):
+                explicit.setdefault(edge.to_id, "base")
     quoted = [s.casefold() for s in re.findall(r"""[`'"]([^`'"\n]{5,100})[`'"]""", task)][:8]
     by_file = defaultdict(list)
     for node in nodes.values():
@@ -162,7 +172,7 @@ def _search(nodes, task, root):
     return hits, weights, partial
 
 
-def _rank(hit, weights):
+def _rank(hit, weights, keywords=()):
     loc = hit.node.location
     terms = hit.names.union(*hit.terms.values())
     executable = hit.names.union(*(hit.terms[i] for i in hit.code))
@@ -171,7 +181,7 @@ def _rank(hit, weights):
 
     score = sum(weight(w) * (1.4 if w in hit.names else 1) for w in sorted(terms))
     # Prefer tightly clustered evidence to the same words scattered across a large class.
-    best = 0
+    best = focus = 0
     if not hit.anchor:
         for i, words in hit.terms.items():
             nearby = words.union(*(hit.terms.get(j, ()) for j in range(i - 3, i + 4)))
@@ -181,21 +191,65 @@ def _rank(hit, weights):
                 binding = re.match(r"\s*(?:(?:let|const|var)\s+)?([\w$]+)\s*(?::=|=(?!=))", hit.lines[i - 1])
                 bound = set(_words(binding[1])) if binding else set()
                 value += sum(weight(w) * (1.5 if w in bound else 0.5) for w in sorted(words))
-            if value > best:
-                best, hit.anchor = value, i
+            best = max(best, value)
+            # A named argument often first appears in the signature. Prefer
+            # the branch using it over the definition or its documentation.
+            if keywords and i in hit.code and i > loc.line_start and words.intersection(keywords):
+                if re.search(r"\b(if|elif|unless|while|case|switch|return|raise|throw)\b", hit.lines[i - 1]):
+                    value += 2 * sum(weight(w) for w in sorted(words.intersection(keywords)))
+            if value > focus:
+                focus, hit.anchor = value, i
     hit.anchor = hit.anchor or loc.line_start
     size = loc.line_end - loc.line_start + 1
     return (bool(hit.reason), (score + best) / (1 + 0.35 * log(1 + size / 50)), -size)
+
+
+def _ranked(ranked, weights, edges, task, keywords):
+    """Reward an implementation reached by several independently matching wrappers."""
+    leaders = {hit.node.id: (score[1], -score[2]) for score, hit in ranked[:8]}
+    callers = defaultdict(set)
+    query = set(_words(task))
+    for edge in edges:
+        if (edge.confidence == "resolved" and edge.kind == "calls"
+                and edge.from_id in leaders and edge.from_id != edge.to_id):
+            callers[edge.to_id].add(edge.from_id)
+    result = []
+    for (explicit, score, size), hit in ranked:
+        sources = callers.get(hit.node.id)
+        if hit.reason == "base":
+            score = -1
+        elif not explicit and hit.code:
+            if sources:
+                wrappers = [leaders[key][0] for key in sources if leaders[key][1] <= 12]
+                if len(wrappers) >= 2:
+                    score += max(wrappers)
+            # Only reward context that adds evidence beyond the method body.
+            if hit.node.kind in ("method", "function"):
+                owner = re.sub(r"[/-]", " ", hit.node.qualified_name.rpartition(".")[0])
+                missing = query.intersection(_words(owner)).difference(hit.names, *hit.terms.values())
+                score += sum(1.5 * weights.get(w, 1) for w in sorted(missing))
+            if keywords:
+                lines = [i for i in hit.code if hit.terms[i] & keywords]
+                if lines:
+                    score *= 1 + min(len(lines), 4) * 0.15
+        result.append(((explicit, score, size), hit))
+    return sorted(result, key=lambda pair: pair[0], reverse=True)
 
 
 def _excerpt(hit, budget):
     loc = hit.node.location
     label = hit.reason or "terms"
     evidence = hit.names.union(*hit.terms.values())
-    words = ", ".join(sorted(evidence, key=lambda w: (w not in hit.names, w))[:5])
-    title = f"# {loc.path}:{loc.line_start}-{loc.line_end}  {hit.node.name} [{label}]"
+    words = sorted(evidence, key=lambda w: (w not in hit.names, w))
+    name = hit.node.name
+    if hit.node.kind == "method":
+        name = ".".join(hit.node.qualified_name.split(".")[-2:])
+    title = f"# {loc.path}:{loc.line_start}-{loc.line_end}  {name} [{label}]"
+    if loc.line_end - loc.line_start >= 25 and hit.anchor != loc.line_start:
+        title += f" match L{hit.anchor}"
+        words = words[:3]
     if words and label == "terms":
-        title += " " + words
+        title += " " + ", ".join(words[:5])
     title += "\n"
     room = budget - len(title)
     lo = hi = hit.anchor
@@ -228,7 +282,7 @@ def _alternatives(ranked, shown, budget):
     room = min(180, budget) - len(label)
     paths = []
     seen = set(shown)
-    for score, hit in ranked[1:]:
+    for score, hit in ranked:
         if score[0] != first[0] or (not first[0] and score[1] < first[1] / 2):
             break
         path = hit.node.location.path
@@ -245,43 +299,77 @@ def _alternatives(ranked, shown, budget):
     return label + "".join(paths) if paths else ""
 
 
+def _second(ranked):
+    """Choose a separate definition, avoiding nested or overlapping source."""
+    first, primary = ranked[0]
+    for score, hit in ranked[1:]:
+        if score[0] != first[0] or (not primary.reason and score[1] < first[1] * 0.9):
+            break
+        a, b = primary.node.location, hit.node.location
+        if a.path == b.path and a.line_start <= b.line_end and b.line_start <= a.line_end:
+            continue
+        return hit
+    return None
+
+
+def _pair(primary, second, room):
+    """Split a large budget only when a close second would otherwise be crowded out."""
+    text = _excerpt(primary, room)
+    if not text:
+        return "", ""
+    left = room - len(text)
+    if left >= 400:
+        return text, _excerpt(second, left)
+    if room < 1600 or primary.reason:
+        return text, ""
+    reserve = len(_excerpt(second, room * 2 // 5))
+    if reserve:
+        shorter = _excerpt(primary, room - reserve)
+        if shorter:
+            return shorter, _excerpt(second, room - len(shorter))
+    return text, ""
+
+
 def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, design=None) -> str:
     """Return candidate code or fall back to ordinary task navigation when evidence is weak."""
     if not isinstance(task, str) or not task.strip() or type(max_chars) is not int or max_chars < 1:
         raise ValueError("direct context requires a non-empty task and positive integer max_chars")
     nodes = {n.id: n for n in actual.nodes if not n.external and n.location}
     if not re.search(r"^(?:\+\+\+|---) ", task, re.M):
-        hits, weights, partial = _search(nodes, task[:8000], Path(root).resolve())
-        hits.sort(key=lambda hit: hit.node.id)
-        ranked = sorted(((_rank(h, weights), h) for h in hits), key=lambda pair: pair[0], reverse=True)
-        if ranked:
+        query = task[:8000]
+        hits, weights, partial = _search(nodes, query, Path(root).resolve(), actual.edges)
+        arguments = re.findall(r"\b([A-Za-z_]\w*)\s*=(?![=>])", query)
+        keywords = {word for arg in arguments for word in _words(arg)}
+        lexical = [(_rank(hit, weights, keywords), hit) for hit in sorted(hits, key=lambda h: h.node.id)]
+        if lexical:
+            lexical.sort(key=lambda pair: pair[0], reverse=True)
+            ranked = _ranked(lexical, weights, actual.edges, query, keywords)
             title = "Candidate code (verify). "
             warning = ""
             if partial or actual.errors or any(not v.get("mapped") for v in actual.languages.values()):
                 warning = "Incomplete search.\n"
             header = title + "Ranges mark definitions. Numbered lines may be excerpts.\n" + warning
-            first, primary = ranked[0]
-            text = _excerpt(primary, max_chars - len(header))
+            primary = ranked[0][1]
+            second = _second(ranked)
+            shown = {primary.node.location.path}
+            short = title + "Excerpts.\n" + warning
+            room = max_chars - len(header)
+            if second:
+                # Keep the lexical file shortlist independent of the method
+                # ranking. Reserve space only when sharing a large budget.
+                paths = shown | {second.node.location.path}
+                hints = _alternatives(lexical, paths, 180)
+                if hints and room >= 1600 and not primary.reason:
+                    room = min(room, max_chars - len(short) - len(hints))
+                text, extra = _pair(primary, second, room)
+                if extra:
+                    text += extra
+                    shown = paths
+                else:
+                    text = _excerpt(primary, max_chars - len(header))
+            else:
+                text = _excerpt(primary, room)
             if text:
-                shown = {primary.node.location.path}
-                for score, hit in ranked[1:]:
-                    # Keep extra excerpts for near ties or multiple explicit references.
-                    if score[0] != first[0] or (not primary.reason and score[1] < first[1] * 0.9):
-                        break
-                    a, b = primary.node.location, hit.node.location
-                    if a.path == b.path and a.line_start <= b.line_end and b.line_start <= a.line_end:
-                        continue
-                    left = max_chars - len(header) - len(text)
-                    if left >= 400:
-                        extra = _excerpt(hit, left)
-                        if extra:
-                            text += extra
-                            shown.add(b.path)
-                    break
-                # Shorten the heading first. Never evict a numbered line for a hint.
-                short = title + "Excerpts.\n" + warning
-                alternatives = _alternatives(ranked, shown, max_chars - len(short) - len(text))
-                if alternatives:
-                    return short + text + alternatives
-                return header + text
+                hints = _alternatives(lexical, shown, max_chars - len(short) - len(text))
+                return short + text + hints if hints else header + text
     return format_task_context(actual, task, min(max_chars, 2000), design=design)

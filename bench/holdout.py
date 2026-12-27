@@ -9,20 +9,21 @@ from pathlib import Path
 import threading
 
 from .grade_pilot import grade
+from .holdout_metrics import LOCALIZATION_MODES, MODES
 from .pilot_agent import launch, stage
 from .real_fixes import controls
 
 CASES = json.loads(Path(__file__).with_name("holdout_tasks.json").read_text(encoding="utf-8"))
-MODES = ("baseline", "direct", "alternatives")
+LOCALIZATION_TASKS = Path(__file__).with_name("localization_tasks.json")
 SEPARATOR = "\n\nProject Map overview\n"
 
 
-def plan(cases=CASES):
+def plan(cases=CASES, modes=MODES):
     """Rotate submission order within a triple, once per task and repeat."""
     for repeat in range(1, 4):
         for index, case in enumerate(cases):
-            shift = (index + repeat - 1) % len(MODES)
-            arm_order = MODES[shift:] + MODES[:shift]
+            shift = (index + repeat - 1) % len(modes)
+            arm_order = modes[shift:] + modes[:shift]
             yield [(case, repeat, mode, order) for order, mode in enumerate(arm_order, 1)]
 
 
@@ -51,7 +52,7 @@ def preflight(output, group):
             intro = prefix
 
 
-def run(args, groups):
+def run(args, groups, *, modes=MODES):
     stop = threading.Event()
 
     def process(group):
@@ -60,7 +61,7 @@ def run(args, groups):
         try:
             if args.action == "stage":
                 for job in group:
-                    cli = args.previous if job[2] == "direct" else args.current
+                    cli = args.previous if job[2] == modes[1] else args.current
                     stage(job, args.output, args.clones, cli.resolve(), direct=True)
                 preflight(args.output, group)
                 return []
@@ -87,6 +88,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("controls", "stage", "launch", "grade"))
     parser.add_argument("output", type=Path)
+    parser.add_argument("--localization", action="store_true",
+                        help="Use localization tasks with alternatives as the previous CLI")
     parser.add_argument("--clones", type=Path, default=Path("../external"))
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--current", type=Path)
@@ -94,17 +97,21 @@ def main():
     parser.add_argument("--start", type=int, default=0, help="First triple, zero-based")
     parser.add_argument("--stop", type=int, help="Exclusive upper bound for triples")
     args = parser.parse_args()
+    cases, modes = CASES, MODES
+    if args.localization:
+        cases = json.loads(LOCALIZATION_TASKS.read_text(encoding="utf-8"))
+        modes = LOCALIZATION_MODES
     args.output.mkdir(parents=True, exist_ok=True)
     if args.action == "controls":
-        controls(args.clones, args.output, CASES)
+        controls(args.clones, args.output, cases)
         return
     if args.action == "stage" and not (args.previous and args.current):
         parser.error("Staging requires --previous and --current pinned executables")
-    groups = list(plan())
+    groups = list(plan(cases, modes))
     end = len(groups) if args.stop is None else args.stop
     if not 0 <= args.start < end <= len(groups):
         parser.error("Empty or invalid triple range")
-    rows = run(args, groups[args.start:end])
+    rows = run(args, groups[args.start:end], modes=modes)
     if args.action == "grade":
         print(json.dumps(rows, allow_nan=False))
 
