@@ -1,4 +1,4 @@
-"""Separate follow-ups using focused search or grouped tool instructions."""
+"""Separate follow-ups using focused search, grouped actions or a revised context ranker."""
 
 from __future__ import annotations
 
@@ -10,14 +10,17 @@ import sys
 
 if __package__:
     from .grade_pilot import grade
-    from .pilot_agent import BATCH_TASKS, COMPACT_TASKS, launch, stage
+    from .pilot_agent import BATCH_TASKS, COMPACT_TASKS, DIRECT_TASKS, launch, stage
 else:
     from grade_pilot import grade
-    from pilot_agent import BATCH_TASKS, COMPACT_TASKS, launch, stage
+    from pilot_agent import BATCH_TASKS, COMPACT_TASKS, DIRECT_TASKS, launch, stage
 
 
-def plan(batch=False):
-    tasks, mode = (BATCH_TASKS, "grouped") if batch else (COMPACT_TASKS, "focused")
+def plan(batch=False, direct=False):
+    if direct:
+        tasks, mode = DIRECT_TASKS, "ranked"
+    else:
+        tasks, mode = (BATCH_TASKS, "grouped") if batch else (COMPACT_TASKS, "focused")
     for repeat in range(1, 4):
         for i in range(0, len(tasks), 3):
             group = tasks[i:i + 3]
@@ -32,16 +35,18 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--clones", type=Path)
     parser.add_argument("--pmap", type=Path)
-    parser.add_argument("--batch", action="store_true", help="Follow up the batch trial with grouped actions")
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument("--batch", action="store_true", help="Follow up the batch trial with grouped actions")
+    trial.add_argument("--direct", action="store_true", help="Repeat direct prompts with the revised ranker")
     args = parser.parse_args()
-    jobs = list(plan(args.batch))
+    jobs = list(plan(args.batch, args.direct))
     slots = [args.output / f"{c['task']}-{r}-{mode}" for c, r, mode, _ in jobs]
     if args.action == "stage":
         if not args.clones or not args.pmap or not args.pmap.is_absolute():
             parser.error("stage needs --clones and an absolute --pmap")
         args.output.mkdir(parents=True, exist_ok=True)
         for job in jobs:
-            stage(job, args.output, args.clones, args.pmap, compact=True)
+            stage(job, args.output, args.clones, args.pmap, compact=True, direct=args.direct)
     elif args.action == "launch":
         if any((s / "events.jsonl").exists() or not (s / "job.json").is_file() for s in slots):
             parser.error("Expected fresh staged jobs")
@@ -55,7 +60,8 @@ def main():
             parser.error("grade needs --clones")
         rows = []
         for slot, (case, *_) in zip(slots, jobs):
-            rows.append(grade(slot, args.clones, case, compact=not args.batch, batch=args.batch))
+            rows.append(grade(slot, args.clones, case, compact=not (args.batch or args.direct),
+                              batch=args.batch, direct=args.direct))
             print(slot.name, rows[-1]["success"], file=sys.stderr)
         print(json.dumps(rows, indent=2, allow_nan=False))
 

@@ -103,10 +103,12 @@ def stage(job, output, clones, pmap, *, compact=False, direct=False):
         instructions += "\nRun ./check as a standalone command. A local Git snapshot is available for diffs."
     if direct:
         instructions += "\nFor Python probes, use the same interpreter as the test suite."
+    # The ranker follow-up only changes the pinned CLI. Keep its slot separate.
+    workflow = "direct" if mode == "ranked" else mode
     guidance = {"compact": COMPACT, "direct": COMPACT, "focused": FOCUSED, "batch": BATCH, "grouped": GROUPED}
     review = mode in ("batch", "grouped")
-    if mode in guidance:
-        instructions += guidance[mode]
+    if workflow in guidance:
+        instructions += guidance[workflow]
         check = folder / "check"
         check.rename(folder / ".check-full")
         flags = " --review" if review else ""
@@ -124,7 +126,7 @@ def stage(job, output, clones, pmap, *, compact=False, direct=False):
                    else ["--max-chars", "8000"])
         if review:
             options = ["--task", case["prompt"], "--with-source", "--max-chars", "4000"]
-        elif mode == "direct":
+        elif workflow == "direct":
             options = ["--task", case["prompt"], "--direct", "--max-chars", "2800"]
         overview = subprocess.check_output(["./pmap", "context", ".", *options], cwd=folder, text=True)
         prompt += "\n\nProject Map overview\n" + overview

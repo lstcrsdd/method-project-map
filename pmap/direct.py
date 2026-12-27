@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import log
 from pathlib import Path
 import re
@@ -24,12 +24,25 @@ fix keep make need preserve problem return returns same still work works
 
 
 def _words(text):
+    """Match identifiers against prose, keeping word pairs as stronger evidence."""
     split = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", text)
+    previous = None
     for word in re.findall(r"[^\W_]+", split.casefold()):
-        if len(word) >= 3 and word not in _STOP:
-            if len(word) >= 5 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
-                word = word[:-1]
-            yield word
+        if len(word) < 3 or word in _STOP:
+            previous = None
+            continue
+        if word.endswith("ies") and len(word) > 5:
+            word = word[:-3] + "y"
+        elif len(word) >= 5 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+            word = word[:-1]
+        yield word
+        if previous:
+            yield previous + " " + word
+        previous = word
+    # Keep mixed case identifiers intact too. Splitting alone loses short acronyms.
+    for name in re.findall(r"[^\W_]+", text):
+        if len(name) >= 3 and re.search("[a-z][A-Z]", name):
+            yield name.casefold()
 
 
 @dataclass
@@ -37,9 +50,67 @@ class _Hit:
     node: ActualNode
     lines: list[str]
     terms: dict[int, set[str]]
+    code: set[int]
     names: set[str]
     reason: str
     anchor: int = 0
+
+
+def _implementation(lines):
+    """Prefer executable examples of a term to mentions in long API documentation."""
+    block = None
+    for i, line in enumerate(lines, 1):
+        s = line.strip()
+        if block:
+            if block in s:
+                block = None
+            continue
+        if s.startswith(('r"""', "r'''", 'f"""', "f'''")):
+            s = s[1:]
+        if s.startswith(('"""', "'''", "/*")):
+            marker = "*/" if s.startswith("/*") else s[:3]
+            if marker not in s[2 if marker == "*/" else 3:]:
+                block = marker
+        elif s and not s.startswith(("#", "//", '"', "'")):
+            yield i
+
+
+def _candidates(lines, group, query, quoted, explicit, target):
+    """Assign each matching line to the smallest mapped declaration that owns it."""
+    terms = {}
+    literals = set()
+    code = set(_implementation(lines))
+    for i, line in enumerate(lines, 1):
+        if len(line) > 4096:
+            continue
+        if quoted:
+            folded = line.casefold()
+            if any(q in folded for q in quoted):
+                literals.add(i)
+        common = query.intersection(_words(line))
+        if common:
+            terms[i] = common
+    for node in sorted(group, key=lambda n: (n.kind == "module",
+                                             n.location.line_end - n.location.line_start, n.id)):
+        loc = node.location
+        # Some grammars count the empty line after a trailing newline.
+        if loc.line_end == len(lines) + 1 and node.kind == "module":
+            loc = replace(loc, line_end=len(lines))
+            node = replace(node, location=loc)
+        if not 1 <= loc.line_start <= loc.line_end <= len(lines):
+            continue
+        span = range(loc.line_start, loc.line_end + 1)
+        if target is not None and target not in span:
+            continue
+        found = {i: terms.pop(i) for i in span if i in terms}
+        literal = next((i for i in span if i in literals), 0)
+        if literal:
+            literals.difference_update(span)
+        names = query.intersection(_words(node.name)) if node.kind != "module" else set()
+        reason = explicit.get(node.id, "literal" if literal else "")
+        if not reason and len(names.union(*found.values())) < 2:
+            continue
+        yield _Hit(node, lines, found, code.intersection(found), names, reason, target or literal)
 
 
 def _search(nodes, task, root):
@@ -47,7 +118,11 @@ def _search(nodes, task, root):
     matches = _matches(nodes, task)
     paths, _ = _references(task, {n.location.path for n in nodes.values()})
     explicit = {n.id: why for n, why in matches if why != "name only" and
-                (n.kind != "module" or paths.get(n.location.path))}
+                (n.kind != "module" or paths.get(n.location.path) is not None)}
+    if matches and not explicit and not paths:
+        return [], {}, False  # Preserve the existing qualifier mismatch warning.
+    if not explicit and (task.strip().removeprefix("./") in paths or task.strip() in nodes):
+        return [], {}, False
     query = set(_words(task))
     quoted = [s.casefold() for s in re.findall(r"""[`'"]([^`'"\n]{5,100})[`'"]""", task)][:8]
     by_file = defaultdict(list)
@@ -57,7 +132,7 @@ def _search(nodes, task, root):
             continue
         if paths and path not in paths:
             continue
-        if node.id not in explicit and (node.kind == "module" or is_test_path(path)):
+        if node.id not in explicit and is_test_path(path):
             continue
         by_file[path].append(node)
 
@@ -80,50 +155,37 @@ def _search(nodes, task, root):
         except (ValueError, OSError, RuntimeError):
             partial = True
             continue
-        # Cache only terms present in the task. Long generated lines provide little context.
-        terms = {}
-        literals = set()
-        for i, line in enumerate(lines, 1):
-            if len(line) > 4096:
-                continue
-            if quoted and any(q in line.casefold() for q in quoted):
-                literals.add(i)
-            common = query.intersection(_words(line))
-            if common:
-                terms[i] = common
-        for node in group:
-            loc = node.location
-            if not 1 <= loc.line_start <= loc.line_end <= len(lines):
-                continue
-            span = range(loc.line_start, loc.line_end + 1)
-            found = {i: terms[i] for i in span if i in terms}
-            names = query.intersection(_words(node.name))
-            words = names.union(*found.values())
-            literal = min((i for i in literals if i in span), default=0)
-            reason = explicit.get(node.id, "literal" if literal else "")
-            if not reason and len(words) < 2:
-                continue
-            anchor = paths.get(path) or 0
-            counts.update(words)
-            hits.append(_Hit(node, lines, found, names, reason, anchor if anchor in span else literal))
-    return hits, {w: 1 + log((len(hits) + 1) / (n + 1)) for w, n in counts.items()}, partial
+        for hit in _candidates(lines, group, query, quoted, explicit, paths.get(path)):
+            counts.update(hit.names.union(*hit.terms.values()))
+            hits.append(hit)
+    weights = {w: 1 + log((len(hits) + 1) / (n + 1)) for w, n in counts.items()}
+    return hits, weights, partial
 
 
 def _rank(hit, weights):
     loc = hit.node.location
     terms = hit.names.union(*hit.terms.values())
-    score = sum(weights[w] * (2 if w in hit.names else 1) for w in sorted(terms))
+    executable = hit.names.union(*(hit.terms[i] for i in hit.code))
+    def weight(word):
+        return weights[word] * (1 if word in executable else 0.6)
+
+    score = sum(weight(w) * (1.4 if w in hit.names else 1) for w in sorted(terms))
     # Prefer tightly clustered evidence to the same words scattered across a large class.
     best = 0
     if not hit.anchor:
         for i, words in hit.terms.items():
             nearby = words.union(*(hit.terms.get(j, ()) for j in range(i - 3, i + 4)))
-            value = sum(weights[w] for w in sorted(nearby)) + len(words) * 0.25
+            value = sum(weight(w) for w in sorted(nearby))
+            if i in hit.code:
+                # When a local helper has several call sites, prefer the implementation.
+                binding = re.match(r"\s*(?:(?:let|const|var)\s+)?([\w$]+)\s*(?::=|=(?!=))", hit.lines[i - 1])
+                bound = set(_words(binding[1])) if binding else set()
+                value += sum(weight(w) * (1.5 if w in bound else 0.5) for w in sorted(words))
             if value > best:
                 best, hit.anchor = value, i
     hit.anchor = hit.anchor or loc.line_start
     size = loc.line_end - loc.line_start + 1
-    return (bool(hit.reason), (score + best) / (1 + log(1 + size / 50)), -size)
+    return (bool(hit.reason), (score + best) / (1 + 0.35 * log(1 + size / 50)), -size)
 
 
 def _excerpt(hit, budget):
@@ -137,6 +199,7 @@ def _excerpt(hit, budget):
     title += "\n"
     room = budget - len(title)
     lo = hi = hit.anchor
+
     def line(i):
         return f"{i}  {hit.lines[i - 1]}\n"
 
@@ -168,14 +231,15 @@ def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, 
         hits.sort(key=lambda hit: hit.node.id)
         ranked = sorted(((_rank(h, weights), h) for h in hits), key=lambda pair: pair[0], reverse=True)
         if ranked:
-            header = "Candidate code (verify). Ranges are definitions, numbered lines may be excerpts.\n"
+            header = "Candidate code (verify). Ranges mark definitions. Numbered lines may be excerpts.\n"
             if partial or actual.errors or any(not v.get("mapped") for v in actual.languages.values()):
                 header += "Incomplete search.\n"
             first, primary = ranked[0]
             text = _excerpt(primary, max_chars - len(header))
             if text:
                 for score, hit in ranked[1:]:
-                    if score[0] != first[0] or score[1] < first[1] * 0.65:
+                    # Keep extra excerpts for near ties or multiple explicit references.
+                    if score[0] != first[0] or (not primary.reason and score[1] < first[1] * 0.9):
                         break
                     a, b = primary.node.location, hit.node.location
                     if a.path == b.path and a.line_start <= b.line_end and b.line_start <= a.line_end:
