@@ -67,6 +67,22 @@ class TestBundle(unittest.TestCase):
         self.assertNotIn("xxxx", out)
         self.assertEqual(bundle_sources(self.actual, self.root, refs, 100, require_complete=True), "")
 
+    def test_empty_module_does_not_cancel_other_sections(self):
+        (self.root / "__init__.py").write_text("")
+        actual = ProjectScanner().scan_repository(self.root)
+        out = bundle_sources(actual, self.root, ["__init__.py", "a.py:1-2"])
+        self.assertIn("# __init__.py (empty)", out)
+        self.assertIn("return 1", out)
+        with self.assertRaisesRegex(ValueError, "past the end"):
+            bundle_sources(actual, self.root, ["__init__.py:1-1", "a.py"])
+
+    def test_form_feed_does_not_shift_parser_line_numbers(self):
+        (self.root / "a.py").write_bytes(b"x = 0\r\n\f\r\ndef one():\r\n    return 42\r\n")
+        for text in (self.mcp.bundle({"refs": ["sym:a:one"]}),
+                     self.mcp.source({"ref": "sym:a:one"}),
+                     self.mcp.overview({"task": "one()", "with_source": True})):
+            self.assertIn("3  def one():\n4      return 42\n", text)
+
     def test_invalid_input_and_unknown_names(self):
         for refs in ("a.py", [], ["a.py"] * 17, [None], [" "], ["no_such"], ["a.py:2-1"],
                      ["a.py:1-5", "a.py:6-7"], ["../a.py"], ["/a.py"], [".a.py"]):

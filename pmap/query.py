@@ -158,6 +158,11 @@ def describe_node(actual: ActualMap, node: ActualNode, max_items: int = 40) -> s
     return "\n".join(lines) + "\n"
 
 
+def source_lines(text: str) -> list[str]:
+    """Split universal-newline text at physical lines, preserving form feeds in code."""
+    return text.removesuffix("\n").split("\n") if text else []
+
+
 def source_of(node: ActualNode, repo_root, context_lines: int = 0, max_lines: int = 400, *,
               lines: str | None = None, session: str | None = None) -> str:
     """The node's source lines, numbered; only files inside `repo_root` are read."""
@@ -172,7 +177,7 @@ def source_of(node: ActualNode, repo_root, context_lines: int = 0, max_lines: in
     if root not in path.parents:
         raise ValueError(f"{node.location.path} is outside the repository")
     text = path.read_text(encoding="utf-8")
-    source = text.splitlines()
+    source = source_lines(text)
     start, end = node.location.line_start, node.location.line_end
     if lines is not None:
         if not isinstance(lines, str) or not re.fullmatch(r"[1-9]\d{0,8}-[1-9]\d{0,8}", lines):

@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 from pmap.models import ActualMap
-from pmap.query import resolve_ref
+from pmap.query import resolve_ref, source_lines
 
 
 def _ranges(actual, refs):
@@ -29,7 +29,8 @@ def _ranges(actual, refs):
             missing.append(name)
             continue
         loc = node.location
-        groups.setdefault(loc.path, []).append((start or loc.line_start, end or loc.line_end))
+        module = start is None and node.kind == "module"
+        groups.setdefault(loc.path, []).append((start or loc.line_start, end or loc.line_end, module))
     if not groups:
         raise ValueError(f"unknown local reference {missing[0]!r}, use pmap find or a file path")
     return groups, missing
@@ -42,7 +43,7 @@ def _render(sections, limit):
     if left < 0:
         return "", False
     complete = True
-    active = list(range(len(sections)))
+    active = [i for i, (_, lines, _, _) in enumerate(sections) if lines]
     offset = 0
     while active:
         again = []
@@ -78,9 +79,12 @@ def bundle_sources(actual: ActualMap, root: Path, refs: list[str], max_chars: in
         file = (root / path).resolve()
         if root not in file.parents:
             raise ValueError(f"{path} is outside the repository")
-        lines = file.read_text(encoding="utf-8").splitlines()
+        lines = source_lines(file.read_text(encoding="utf-8"))
+        if not lines and all(module for _, _, module in spans):
+            sections.append((f"# {path} (empty)\n", [], 1, 0))
+            continue
         merged = []
-        for start, stop in sorted(spans):
+        for start, stop, _ in sorted(spans):
             if start < 1 or start > len(lines):
                 raise ValueError(f"{path}:{start} is past the end of the file")
             stop = min(stop, len(lines))

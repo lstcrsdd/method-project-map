@@ -38,7 +38,7 @@ TOOLS = [
             "repo": _REPO,
             "task": {"type": "string", "pattern": r"\S", "description": "Task description, symbol or file path"},
             "with_source": {"type": "boolean", "description": "Include short matched definitions with task (4000 characters by default)"},
-            "max_chars": {"type": "integer", "description": "Character budget (default 8000, or 2000 with task)"},
+            "max_chars": {"type": "integer", "description": "Character budget (8000 overview, 2000 task, 4000 task with source)"},
         }},
     },
     {
@@ -71,7 +71,7 @@ TOOLS = [
         "inputSchema": {"type": "object", "required": ["refs"], "properties": {
             "refs": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 16,
                      "description": "Node IDs, qualified names, files or path:START-END"},
-            "repo": _REPO, "max_chars": {"type": "integer", "minimum": 1},
+            "repo": _REPO, "max_chars": {"type": "integer", "minimum": 1, "default": 8000},
         }},
     },
     {
