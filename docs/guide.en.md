@@ -337,6 +337,20 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 
 For task context, pass a short bug report, a function name or a path like `src/cart.py:42`. You can also pipe a patch with `git diff | pmap context . --task -`. The map shows candidate locations and, for one match, up to three related files. Check the qualifier when you see `[name only]`. Without a match you get a small overview. The default task budget is 2,000 characters. Use `--max-chars` to change it. See the [three-mode trial](../bench/reports/adaptive-pilot.md).
 
+### Repeated reads and test output
+
+Choose a fresh session ID for each task. The second call below expands the first range. Lines are one-based and inclusive.
+
+```sh
+pmap source src/cart.py --lines 40-68 --session cart-42
+pmap source src/cart.py --lines 30-90 --session cart-42
+pmap run-tests -- python -m pytest -q
+```
+
+For MCP use `pmap_source` with `ref`, `lines` and `session`. The map stores local file digests and line intervals. Changing the file or omitting the ID restores the complete requested range. External commands such as `rg` and `git diff` do not update this history.
+
+The CLI test wrapper preserves the exit status and defaults to a 2,000-character limit. Use `--max-chars` to change it. To inspect full diagnostics without rerunning the tests, pass `--log` and a new filename outside the repository before `--`. The log may contain sensitive data. See the [six-task comparison](../bench/reports/compact-pilot.md).
+
 ### Does it help?
 
 In an [earlier experiment](../bench/reports/round3-codex-2026-10-19.md) on a partly generated Python project, Codex passed the hidden tests and regression suite in all 30 runs per mode. With an overview, commands returned **45% fewer characters**. The first relevant file usually opened on the second command either way. The estimated ratio for uncached input was 1.00 (95% interval 0.80–1.14), so savings remain uncertain.
