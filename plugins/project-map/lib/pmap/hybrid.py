@@ -306,13 +306,15 @@ def _incomplete(actual: ActualMap, broad: dict, tests: set[str]) -> bool:
     for edge in dependency_edges(actual):
         if edge.from_id in locations and edge.to_id in locations:
             dependencies[locations[edge.from_id]].add(locations[edge.to_id])
-    # Follow the full dependency closure, even beyond the review depth.
-    reached = _distances(dependencies, roots, len(dependencies))
+    # Keep a partially parsed leaf test itself. If any other candidate
+    # or changed file depends on it, fall back for the entire review.
+    leaves = tests.intersection(broad["scan_errors"]) - set(broad["changed"])
+    reached = _distances(dependencies, roots - leaves, len(dependencies))
     return any(e.path in reached for e in actual.errors)
 
 
 def _star_users(actual: ActualMap, modules: set[str], depth: int) -> set[str]:
-    """For module edits or incomplete scans, allow one explicit export-star hop before the file budget."""
+    """For module edits, allow one explicit export-star hop before the file budget."""
     if depth < 2 or not any(p.endswith(_JS_EXTS) for p in modules):
         return set()
     locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
@@ -337,17 +339,18 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
     selected = {s["id"] for s in focused["symbols"]}
     edited = allowed.intersection(broad["changed"])
     reasons = dict.fromkeys(allowed, "additional")
-    fallback = not selected or _incomplete(actual, broad, allowed)
-    if fallback:
+    if not selected or _incomplete(actual, broad, allowed):
         reasons.update(dict.fromkeys(allowed, "file_fallback"))
     elif allowed:
         allowed -= _python_support(actual, allowed)
         reasons.update(dict.fromkeys(_matching_names(actual, selected, allowed), "name_hint"))
         reasons.update(dict.fromkeys(_usage_hints(actual, selected, allowed, broad["depth"]), "usage_hint"))
         reasons.update(_fallback(actual, selected, outside, allowed, broad["depth"]))
+        for path in allowed.intersection(broad["scan_errors"]):
+            reasons[path] = "file_fallback"
     reasons.update(dict.fromkeys(allowed.intersection(focused["test_candidates"]), "symbol"))
     reasons.update(dict.fromkeys(edited, "edited"))
-    modules = set(broad["changed"]) if fallback else outside.intersection(broad["changed"])
+    modules = outside.intersection(broad["changed"])
     extra = _star_users(actual, modules, broad["depth"]) - reasons.keys()
     if current is not None:
         extra.intersection_update(current)

@@ -390,6 +390,18 @@ class TestHybrid(unittest.TestCase):
         self.assertEqual(data["test_reasons"]["dec.test.js"], "file_fallback")
 
     @needs("typescript")
+    def test_partial_leaf_test_stays_in_priority_without_expanding_its_peers(self):
+        self.put("ops.ts", "export function inc(){} export function dec(){}")
+        self.put("direct.test.ts", 'import {inc} from "./ops"; inc();')
+        self.put("unrelated.test.ts", 'import {dec} from "./ops"; dec();')
+        self.put("partial.test.ts", 'import "./ops"; const x = ;')
+        data = review(self.scan(), self.root, ["inc"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"direct.test.ts": "symbol", "partial.test.ts": "file_fallback",
+                                               "unrelated.test.ts": "additional"})
+        self.put("direct.test.ts", 'import "./partial.test"; import {inc} from "./ops"; inc();')
+        self.assertEqual(review(self.scan(), self.root, ["inc"], hybrid=True)["additional_tests"], [])
+
+    @needs("typescript")
     def test_module_change_through_star_reexport_is_a_bounded_hint(self):
         self.put("state.ts", "export const active = true;")
         self.put("barrel.ts", 'export * from "./state";')
