@@ -102,6 +102,21 @@ def resolve_ref(actual: ActualMap, ref: str) -> ActualNode | None:
     return matches[0] if len(matches) == 1 else None
 
 
+def resolve_source_ref(actual, ref, root):
+    """Allow reading a companion without adding it to the runtime graph."""
+    from pmap.models import CodeLocation
+    from pmap.type_context import companion_path
+
+    node = resolve_ref(actual, ref)
+    if node is not None:
+        return node
+    path = companion_path(actual, root, ref)
+    if path:
+        # Source and bundle clamp module ranges to the actual lines on read.
+        return ActualNode(f"types:{path}", "module", path, path,
+                          location=CodeLocation(path, 1, 1024 * 1024 + 1, ""))
+
+
 def describe_node(actual: ActualMap, node: ActualNode, max_items: int = 40) -> str:
     """Compact text: location, signature, children, outgoing and incoming dependency edges."""
     by_id = {n.id: n for n in actual.nodes}

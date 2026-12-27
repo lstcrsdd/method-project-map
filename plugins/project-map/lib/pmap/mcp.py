@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, Optional
 from pmap import __version__
 from pmap.loader import MapCache, read_snapshot, write_snapshot
 from pmap.mermaid import format_agent_context
-from pmap.query import describe_node, find_nodes, format_find, resolve_ref, source_of, suggest_nodes
+from pmap.query import describe_node, find_nodes, format_find, resolve_ref, resolve_source_ref, source_of, suggest_nodes
 from pmap.reflexion import check_reflexion, format_check
 from pmap.stale import check_stale_nodes, find_unscanned_files, format_stale_text
 
@@ -38,7 +38,7 @@ TOOLS = [
             "repo": _REPO,
             "task": {"type": "string", "pattern": r"\S", "description": "Task description, symbol or file path"},
             "with_source": {"type": "boolean", "description": "Include short matched definitions with task (4000 characters by default)"},
-            "direct": {"type": "boolean", "description": "Search mapped code for a task or symptom and return likely excerpts. Exclusive with with_source."},
+            "direct": {"type": "boolean", "description": "Find source and related types from a symptom, stack trace or name. Exclusive with with_source."},
             "max_chars": {"type": "integer", "description": "Character budget (8000 overview, 2000 task, 4000 with source, 2800 direct)"},
         }},
     },
@@ -173,9 +173,10 @@ class PmapServer:
         found = find_nodes(actual, name, limit=int(args.get("limit") or 20))
         return format_find(found, name, [] if found else suggest_nodes(actual, name))
 
-    def _node(self, args: Dict[str, Any]):
+    def _node(self, args: Dict[str, Any], *, source=False):
         actual = self.cache.get(self.repo(args))
-        node = resolve_ref(actual, str(args["ref"]))
+        ref = str(args["ref"])
+        node = resolve_source_ref(actual, ref, self.repo(args)) if source else resolve_ref(actual, ref)
         if node is None:
             raise ValueError(f"unknown node {args['ref']!r}; use pmap_find to look up node ids")
         return actual, node
@@ -185,7 +186,7 @@ class PmapServer:
         return describe_node(actual, node)
 
     def source(self, args: Dict[str, Any]) -> str:
-        _actual, node = self._node(args)
+        _actual, node = self._node(args, source=True)
         return source_of(node, self.repo(args), context_lines=args.get("context_lines", 0),
                          lines=args.get("lines"), session=args.get("session"))
 

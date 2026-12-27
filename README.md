@@ -307,6 +307,14 @@ pmap context examples/toy_project --task 'handle_create_order() raises ValueErro
 
 Here the call on line 18 in `app/ui/cli.py` leads to `OrderService.create_order`. The excerpt shows the guard on line 25 and the `raise` on line 26. For Python, JavaScript and TypeScript, `Possible error site` can follow up to three resolved calls. Confirm the path with a failing test or traceback before editing.
 
+If you have a traceback, pass it directly. The first excerpt shows the innermost matching project frame, even when a built-in operation raised the error. A second excerpt can show the caller.
+
+```sh
+pmap context . --direct --task - < failure.log
+```
+
+For API changes, check the related type declaration in the response. Read more with `pmap source src/client.pyi --lines 20-40` or `pmap bundle src/client.js:10-24 src/client.d.ts:7-18`. Run the project’s type checks as well as its tests.
+
 ### Keep test output and repeated reads short
 
 ```sh
@@ -330,18 +338,20 @@ In MCP, use `pmap_overview` with `with_source: true` and `pmap_bundle` with a `r
 
 ### Benchmark
 
-In the [error path comparison](bench/reports/error-paths.md), Codex made 108 attempts on 12 new Python tasks across six repositories. The initial excerpt showed the actual exception origin on **3 of 9** tasks with an identifiable origin, up from 2. Two of three explicit hints were correct. Both versions showed at least one changed region on 2 of 12 tasks.
+In [the traceback and type comparison](bench/reports/typed.md), Codex made 108 attempts on 12 new tasks from six repositories. The initial context showed the innermost supplied project line in **6 of 6** traces, up from 3 with 0.24. It pointed to 6 of 10 changed type files but showed only 2 of 27 changed regions in them.
 
-| Measure | Ordinary search | Direct 0.23 | Direct 0.24 |
+| Measure | Ordinary search | Direct 0.24 | Direct 0.25 |
 | --- | ---: | ---: | ---: |
-| Passed runtime checks | 36/36 | 36/36 | 36/36 |
-| Uncached input per verified fix | 20,783 | 19,439 | 19,463 |
-| Agent tool calls | 193 | 187 | 194 |
-| Shell commands | 180 | 231 | 243 |
+| Passed runtime and type checks | 31/36 | 32/36 | 32/36 |
+| Uncached input per verified fix | 27,257 | 23,982 | 24,278 |
+| Agent tool calls | 196 | 203 | 194 |
+| Shell commands | 188 | 308 | 309 |
 
-Direct 0.24 used **6.4% less uncached input per runtime-verified fix** than ordinary search (paired 95% interval, 3.0–9.4% less). That includes compact test output. The new call search showed no additional savings over 0.23. A separate public type declaration check in attrs left 36, 34 and 33 successful attempts respectively. With that check, 0.24 used 2.2% more input per success than search. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open.
+Runtime tests passed in every attempt. Checking a separate consumer with mypy or TypeScript rejected 13 fixes. Including failed attempts, 0.25 used **10.9% less uncached input per verified fix** than search and **1.2% more** than 0.24. The paired 95% interval against search spans 27.2% less to 3.6% more. Both map versions also shortened test output.
 
-Earlier trials cover [methods and lines](bench/reports/localization.md), [alternative paths on 20 tasks](bench/reports/holdout.md), [direct search](bench/reports/direct-pilot.md), [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md).
+Checking TypeScript declaration internals afterward left 30, 32 and 30 successes respectively. The observed reduction against search fell to 8.1%. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open.
+
+Earlier trials cover [static error paths](bench/reports/error-paths.md), [methods and lines](bench/reports/localization.md), [alternative paths on 20 tasks](bench/reports/holdout.md), [direct search](bench/reports/direct-pilot.md), [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md).
 
 ## With mDm
 

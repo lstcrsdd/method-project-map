@@ -6,10 +6,10 @@ from pathlib import Path
 import re
 
 from pmap.models import ActualMap
-from pmap.query import resolve_ref, source_lines
+from pmap.query import resolve_source_ref, source_lines
 
 
-def _ranges(actual, refs):
+def _ranges(actual, refs, root):
     groups = {}
     missing = []
     for ref in refs:
@@ -24,7 +24,7 @@ def _ranges(actual, refs):
                 raise ValueError(f"reversed range: {ref}")
         if Path(name).is_absolute() or ".." in Path(name).parts:
             raise ValueError("use repository-relative references")
-        node = resolve_ref(actual, name)
+        node = resolve_source_ref(actual, name, root)
         if not node or node.external or not node.location:
             missing.append(name)
             continue
@@ -72,7 +72,7 @@ def bundle_sources(actual: ActualMap, root: Path, refs: list[str], max_chars: in
         raise ValueError("max_chars must be a positive integer")
     root = Path(root).resolve()
     sections = []
-    groups, missing = _ranges(actual, refs)
+    groups, missing = _ranges(actual, refs, root)
     if missing and require_complete:
         return ""
     for path, spans in groups.items():

@@ -11,7 +11,7 @@ from pmap import __version__
 from pmap.loader import find_design, load_map, read_snapshot, write_snapshot
 from pmap.mermaid import format_agent_context, generate_mermaid
 from pmap.models import ActualMap, DesignMap
-from pmap.query import describe_node, find_nodes, format_find, resolve_ref, source_of, suggest_nodes
+from pmap.query import describe_node, find_nodes, format_find, resolve_ref, resolve_source_ref, source_of, suggest_nodes
 from pmap.reflexion import check_reflexion, format_check
 from pmap.scanner import ProjectScanner
 from pmap.stale import check_stale_nodes, find_unscanned_files, format_stale_text
@@ -175,7 +175,7 @@ def cmd_show(args: argparse.Namespace) -> int:
 def cmd_source(args: argparse.Namespace) -> int:
     repo_root = Path(args.repo).resolve()
     actual = _load_or_scan_actual(repo_root)
-    node = resolve_ref(actual, args.ref)
+    node = resolve_source_ref(actual, args.ref, repo_root)
     if node is None:
         print(f"Unknown node {args.ref!r}. Use `pmap find <name>` to look up node ids.", file=sys.stderr)
         return 2
@@ -415,7 +415,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_context.add_argument("--task", help="Focus on a task, symbol or path. Use - to read text or a diff from stdin")
     context_mode = p_context.add_mutually_exclusive_group()
     context_mode.add_argument("--with-source", action="store_true", help="Include complete short definitions with --task")
-    context_mode.add_argument("--direct", action="store_true", help="Find candidate code excerpts from a symptom or name")
+    context_mode.add_argument("--direct", action="store_true", help="Find source and related types from a symptom, stack trace or name")
     p_context.add_argument("--max-chars", type=int, help="Budget (4000 overview or --with-source, 2000 task, 2800 direct)")
     p_context.set_defaults(func=cmd_context)
 

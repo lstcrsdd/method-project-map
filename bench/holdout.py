@@ -9,13 +9,15 @@ from pathlib import Path
 import threading
 
 from .grade_pilot import grade
-from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES, MODES, add_trial_modes
+from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES, MODES, TYPED_MODES, add_trial_modes
 from .pilot_agent import launch, stage
 from .real_fixes import controls
+from .type_probe import validate_case
 
 CASES = json.loads(Path(__file__).with_name("holdout_tasks.json").read_text(encoding="utf-8"))
 LOCALIZATION_TASKS = Path(__file__).with_name("localization_tasks.json")
 ERROR_PATH_TASKS = Path(__file__).with_name("error_path_tasks.json")
+TYPED_TASKS = Path(__file__).with_name("typed_tasks.json")
 SEPARATOR = "\n\nProject Map overview\n"
 
 
@@ -98,8 +100,12 @@ def main():
     parser.add_argument("--stop", type=int, help="Exclusive upper bound for triples")
     args = parser.parse_args()
     modes = args.modes
-    manifest = {LOCALIZATION_MODES: LOCALIZATION_TASKS, ERROR_PATH_MODES: ERROR_PATH_TASKS}.get(modes)
+    manifest = {LOCALIZATION_MODES: LOCALIZATION_TASKS, ERROR_PATH_MODES: ERROR_PATH_TASKS,
+                TYPED_MODES: TYPED_TASKS}.get(modes)
     cases = json.loads(manifest.read_text(encoding="utf-8")) if manifest else CASES
+    if modes == TYPED_MODES:
+        for case in cases:
+            validate_case(case)
     args.output.mkdir(parents=True, exist_ok=True)
     if args.action == "controls":
         controls(args.clones, args.output, cases)

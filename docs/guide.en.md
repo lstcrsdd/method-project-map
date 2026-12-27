@@ -350,6 +350,18 @@ For example, try `pmap context . --task 'parse_input() raises ValueError "quanti
 
 Verify the result with a test or traceback. A handler can catch the exception, an unrelated branch can raise the same type, and some errors arise implicitly. A nearby helper or a mention of the exception can appear as an extra excerpt. Its label explains how it was found.
 
+#### Reading a traceback or a type declaration
+
+```sh
+pmap context . --task - --direct < failure.log
+pmap context . --task 'src/parser.pyi:18' --direct
+pmap bundle src/parser.py:28-42 src/parser.pyi:14-20
+```
+
+Supply the log as the task string in MCP. Python tracebacks, short pytest frames and Node.js stacks can point directly at implicit failures. A response headed `Reported stack` shows up to two distinct matching local definitions in order from the innermost frame. A stale line, a different function name or a renamed build file can prevent a match. If no frame matches, check the checkout and try a short symptom without the stack. The map does not apply JavaScript source maps.
+
+The same budget can include a neighboring `.pyi`, `.d.ts`, `.d.mts` or `.d.cts` file or a declaration imported by a typed function. If you see only a path, check whether you need to add the public name there. Read a range with `source` or `bundle`. Type hints are candidates. Run the package’s type checker on a consumer before relying on them.
+
 If the match looks wrong, look under `Other candidates` for up to three more files. For example, for `src/upload.py:42` read nearby lines with `pmap source src/upload.py --lines 32-52`. Drop `--direct` for ordinary task navigation. Use either `--direct` or `--with-source`.
 
 If you already know the function name, `--with-source` can include the code in the first answer. Up to three unambiguous definitions must fit in full alongside the locations. The default total limit is 4,000 characters.

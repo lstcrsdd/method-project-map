@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0
+
+- Match Python, pytest and Node.js stack frames in direct context, including implicit errors. Show a second local frame when available and prioritize observed exceptions over requested replacements.
+- Include companion Python and TypeScript declarations and named types from resolved imports. Read companion files through CLI and MCP source and bundle requests.
+- [Compare three workflows](bench/reports/typed.md) on 12 new upstream fixes with a separate mypy or TypeScript consumer check required for every success.
+
 ## 0.24.0
 
 - Follow up to three resolved calls to a possible Python `raise` or JavaScript/TypeScript `throw` in direct context. Show the branch, call sites and named reference within the same budget. An exception class in a report can point back to its use.

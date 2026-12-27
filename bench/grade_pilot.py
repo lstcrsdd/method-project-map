@@ -101,7 +101,7 @@ def grade(slot, clones, case, *, compact=False, batch=False, direct=False):
     if batch:
         allowed += ("grouped",)
     if direct:
-        allowed += ("ranked", "alternatives", "localized", "traced")
+        allowed += ("ranked", "alternatives", "localized", "traced", "typed")
     if (job["task"] != case["task"] or job["mode"] not in allowed
             or type(job["repeat"]) is not int
             or slot.name != f"{case['task']}-{job['repeat']}-{job['mode']}"):
@@ -119,12 +119,19 @@ def grade(slot, clones, case, *, compact=False, batch=False, direct=False):
         row.update(compact_usage(events, clones, case))
     if batch or direct:
         row.update(batch_usage(events))
-    for suite, (status, log) in evaluate(clones, case, folder).items():
+    checks = evaluate(clones, case, folder)
+    suites = ("public", "hidden", "types") if "type_probe" in case else ("public", "hidden")
+    if set(checks) != set(suites):
+        raise ValueError(f"Incomplete checks at {slot.name}")
+    for suite, (status, log) in checks.items():
         (slot / (suite + ".log")).write_text(log, encoding="utf-8")
+        if suite == "types":
+            row[suite] = dict(passed=1-status, failed=status)
+            continue
         row[suite] = test_counts(status, log)
         if sum(row[suite].values()) != case["expected"][suite]:
             raise ValueError(f"Incomplete {suite} test run at {slot.name}")
-    row["success"] = timing["status"] == 0 and not (row["public"]["failed"] or row["hidden"]["failed"])
+    row["success"] = timing["status"] == 0 and not any(row[s]["failed"] for s in suites)
     return row
 
 

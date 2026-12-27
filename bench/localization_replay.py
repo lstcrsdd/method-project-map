@@ -1,6 +1,6 @@
 """Audit two staged map prompts after the trial. Never use as agent input.
 
-Run python -m bench.localization_replay RUN CLONES [--error-paths] with the
+Run python -m bench.localization_replay RUN CLONES [--error-paths | --typed] with the
 optional language grammars. Locations identify matched targets in the parent
 revision. This diagnostic never executes the upstream code or tests.
 """
@@ -10,16 +10,18 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 
 from pmap.git_snapshot import revision_map
 
 from .direct_replay import _changes, coverage
-from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES
+from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES, TYPED_MODES
 
 
 # Ordinary search has no staged map excerpt to score.
 MODES = LOCALIZATION_MODES[1:]
 SEPARATOR = "\n\nProject Map overview\n"
+STUB_SUFFIXES = (".pyi", ".d.ts", ".d.mts", ".d.cts")
 
 
 def _staged(run, case, mode):
@@ -51,9 +53,8 @@ def _declarations(clones, case, changes):
     repo = clones / case["project"].split("/")[-1]
     parent = revision_map(repo, case["fix"] + "^1")
     mapped = {n.location.path for n in parent.nodes if n.location and not n.external}
-    # Python stubs are outside the scanner's scope. Keep their files and
-    # hunks in the denominator even though they have no mapped declarations.
-    missing = {path for path in changes if path not in mapped and not path.endswith(".pyi")}
+    # Unmapped type stubs still contribute to file and hunk recall.
+    missing = {path for path in changes if path not in mapped and not path.endswith(STUB_SUFFIXES)}
     if missing or any(error.path in changes for error in parent.errors):
         raise ValueError(f"Incomplete parent scan for {case['task']}. Check installed grammars.")
 
@@ -79,12 +80,26 @@ def _ranges(targets):
 def _measure(text, changes, declarations):
     hunks = coverage(text, changes)
     symbols = coverage(text, declarations)
-    seen = [path for path in sorted(changes) if coverage(text, {path: ()})["files_seen"]]
+    # A companion hint names a file but shows no source, even if it includes a line number.
+    hints = set(re.findall(r"^Check type declarations?: (.+?)(?::\d+)?$", text, re.M))
+    seen = [path for path in sorted(changes) if path in hints or coverage(text, {path: ()})["files_seen"]]
     locations = dict(files=seen,
                      hunks=[loc for loc, hit in zip(_ranges(changes), hunks["hits"]) if hit],
                      declarations=[loc for loc, hit in zip(_ranges(declarations), symbols["hits"]) if hit])
     return dict(files_seen=len(seen), lines_shown=hunks["lines_shown"], hunks_hit=hunks["hunks_hit"],
                 declarations_hit=symbols["hunks_hit"], locations=locations)
+
+
+def _reported_line(case):
+    """Score only the cropped, repo-relative stacks in this trial, independently of pmap."""
+    if case.get("group") != "traceback":
+        return {}
+    python = re.findall(r'^\s*File "([^"]+)", line (\d+), in ', case["prompt"], re.M)
+    js = re.findall(r"^\s*at .*?\(([^()]+):(\d+):\d+\)$", case["prompt"], re.M)
+    if bool(python) == bool(js):
+        raise ValueError(f"Expected one stack format for {case['task']}")
+    path, line = python[-1] if python else js[0]
+    return {path: [range(int(line), int(line) + 1)]}
 
 
 def replay(run, clones, case, *, modes=MODES):
@@ -94,10 +109,16 @@ def replay(run, clones, case, *, modes=MODES):
     changes = _changes(clones, case)
     declarations = _declarations(clones, case, changes)
     targets = dict(files=sorted(changes), hunks=_ranges(changes), declarations=_ranges(declarations))
+    if modes == TYPED_MODES[1:]:
+        frame = _reported_line(case)
+        targets.update(frames=_ranges(frame), type_files=[p for p in targets["files"] if p.endswith(STUB_SUFFIXES)])
     row = {key: len(items) for key, items in targets.items()}
     row["targets"] = targets
     for mode, (_, text) in staged.items():
         row[mode] = _measure(text, changes, declarations)
+        if modes == TYPED_MODES[1:]:
+            row[mode]["frames_hit"] = coverage(text, frame)["hunks_hit"]
+            row[mode]["type_files_seen"] = len(set(targets["type_files"]) & set(row[mode]["locations"]["files"]))
     return row
 
 
@@ -107,6 +128,8 @@ def summarize(run, clones, cases, *, modes=MODES):
         raise ValueError("Expected a nonempty manifest with unique tasks")
     rows = by_task.values()
     metrics = {"files": "files_seen", "hunks": "hunks_hit", "declarations": "declarations_hit"}
+    if modes == TYPED_MODES[1:]:
+        metrics.update(frames="frames_hit", type_files="type_files_seen")
     totals = {key: sum(row[key] for row in rows) for key in metrics}
     totals.update(tasks=len(rows), tasks_with_declarations=sum(row["declarations"] > 0 for row in rows))
     for mode in modes:
@@ -123,13 +146,20 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("clones", type=Path)
-    parser.add_argument("--error-paths", action="store_true",
-                        help="Audit localized and traced excerpts on the error-path tasks")
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument("--error-paths", action="store_true",
+                       help="Audit localized and traced excerpts on the error-path tasks")
+    trial.add_argument("--typed", action="store_true",
+                       help="Audit traced and type-aware excerpts on the typed tasks")
     args = parser.parse_args(argv)
     from . import holdout
 
-    manifest = holdout.ERROR_PATH_TASKS if args.error_paths else holdout.LOCALIZATION_TASKS
-    modes = ERROR_PATH_MODES[1:] if args.error_paths else MODES
+    if args.typed:
+        manifest, modes = holdout.TYPED_TASKS, TYPED_MODES[1:]
+    elif args.error_paths:
+        manifest, modes = holdout.ERROR_PATH_TASKS, ERROR_PATH_MODES[1:]
+    else:
+        manifest, modes = holdout.LOCALIZATION_TASKS, MODES
     try:
         cases = json.loads(manifest.read_text(encoding="utf-8"))
         report = summarize(args.run, args.clones, cases, modes=modes)
