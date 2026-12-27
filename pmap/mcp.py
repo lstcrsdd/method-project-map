@@ -69,6 +69,8 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {
             "repo": _REPO, "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
             "limit": {"type": "integer", "minimum": 1, "default": 30},
+            "hybrid": {"type": "boolean", "description": "Rank symbol hits and nearby file tests for Git changes "
+                       "or names/IDs in paths. Use instead of symbols."},
             "symbols": {"type": "boolean", "description": "Trace individual symbols. Pass names or IDs in paths, "
                         "or omit paths to identify changed declarations from Git."},
             "tests_only": {"type": "boolean", "description": "Show just candidate tests and coverage warnings"},
@@ -153,7 +155,7 @@ class PmapServer:
 
         root = self.repo(args)
         report = review(self.cache.get(root), root, args.get("paths"), args.get("since"), args.get("depth", 2),
-                        args.get("symbols", False))
+                        args.get("symbols", False), args.get("hybrid", False))
         return format_impact(report, limit=args.get("limit", 30), tests_only=bool(args.get("tests_only")))
 
     def check(self, args: Dict[str, Any]) -> str:

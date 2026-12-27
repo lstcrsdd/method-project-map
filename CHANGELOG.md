@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- `pmap impact --hybrid --tests-only` combines declaration and file evidence for Git edits or named symbols. It keeps edited tests, resolved callers and nearby tests for changes with weak symbol evidence. The default file mode and `--symbols` remain available.
+- Use `--hybrid --json` to see the priority list, additional tests, a reason for each path and the supporting symbol links. The MCP tool accepts `hybrid: true`.
+- The [history replay](bench/reports/impact-history.md) now compares all three modes. A regression test compares the shortlist to actual failures after two deliberate edits in a small fixture.
+
 ## 0.9.0
 
 - `pmap impact --symbols` traces the declarations touched by Git changes. It matches line ranges on both sides of the diff, reports former callers of removed or renamed declarations under the old commit and flags edits outside mapped declarations.

@@ -47,6 +47,7 @@ Within each level, the most widely used code comes first. A final line says what
 | Read one symbol instead of a whole file | `pmap source <node-id>` | `pmap_source {ref, context_lines}` |
 | Dependent files and candidate tests | `pmap impact [paths...] [--depth N]` | `pmap_impact {paths?, depth?}` |
 | Trace callers of changed declarations | `pmap impact --symbols [name or ID ...]` | `pmap_impact {symbols: true, paths?}` |
+| Combine file and declaration evidence | `pmap impact --hybrid --tests-only` | `pmap_impact {hybrid: true, tests_only: true}` |
 | Prioritize test files | `pmap impact --tests-only --limit 3` | `pmap_impact {tests_only: true, limit: 3}` |
 | Review working tree against a commit | `pmap impact --since REV` | `pmap_impact {since}` |
 | Cross-language checks and optional architecture rules | `pmap check .` | `pmap_check {design?}` |
@@ -54,6 +55,8 @@ Within each level, the most widely used code comes first. A final line says what
 | Save a fresh map | `pmap scan .` | `pmap_scan` |
 
 In symbol mode each hop is one resolved edge, even within a file. Without explicit names, Git changes select the innermost declarations covering the edited lines. Use the default file mode for module-level changes and a wider set of tests.
+
+Hybrid mode accepts the same names or IDs as symbol mode. Use only one of `hybrid` and `symbols`. A hybrid list is a suggested starting point. The CLI's `--hybrid --json` keeps `test_candidates` and `additional_tests` separate and explains both in `test_reasons`. Avoid treating absence from either list as evidence that a test can be skipped.
 
 For deleted or moved sources the Git report includes former dependencies. The paths and line numbers in that section refer to the displayed commit. Check the current source before making a change. A coverage warning means the result may be incomplete.
 

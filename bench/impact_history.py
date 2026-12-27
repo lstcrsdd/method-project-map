@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from pmap.git_snapshot import git, revision_map  # noqa: E402
+from pmap.hybrid import apply_selection, prioritize  # noqa: E402
 from pmap.impact import impact  # noqa: E402
 from pmap.symbols import line_ranges, touched  # noqa: E402
 
@@ -38,15 +39,20 @@ def replay(root: Path, rev: str, limit: int) -> list[dict]:
         tests = {p for p in existing if p.startswith("tests/test_") and p.count("/") == 1}
         row = {"commit": commit, "parent": parent, "inputs": inputs, "edited_tests": targets,
                "all_tests": len(tests), "unmapped": sorted((set(inputs) | set(targets)) - existing)}
-        for depth in (1, 2):
-            suggested = impact(before, inputs, depth)["test_candidates"]
-            row[f"depth_{depth}"] = [p for p in suggested if p in tests]
+        direct = impact(before, inputs, 1)
+        broad = impact(before, inputs, 2)
+        row["depth_1"] = [p for p in direct["test_candidates"] if p in tests]
+        row["depth_2"] = [p for p in broad["test_candidates"] if p in tests]
         old_lines, _ = line_ranges(root, parent, inputs, end=commit)
         selected, outside = touched(before, old_lines)
         row["symbols"] = sorted(selected)
         row["outside_symbols"] = sorted(outside)
-        focused = impact(before, inputs, 2, symbol_ids=selected)["test_candidates"]
-        row["symbol_depth_2"] = [p for p in focused if p in tests]
+        focused = impact(before, inputs, 2, symbol_ids=selected)
+        row["symbol_depth_2"] = [p for p in focused["test_candidates"] if p in tests]
+        apply_selection(broad, focused, prioritize(before, broad, focused, outside))
+        row["hybrid"] = [p for p in broad["test_candidates"] if p in tests]
+        row["additional_tests"] = [p for p in broad["additional_tests"] if p in tests]
+        row["test_reasons"] = {p: reason for p, reason in broad["test_reasons"].items() if p in tests}
         row["first_three"] = row["depth_2"][:3]
         row["alphabetical_three"] = sorted(row["depth_2"])[:3]
         rows.append(row)
@@ -56,7 +62,7 @@ def replay(root: Path, rev: str, limit: int) -> list[dict]:
 def summary(rows: list[dict]) -> dict:
     result = {"commits": len(rows), "edited_tests": sum(len(r["edited_tests"]) for r in rows),
               "all_tests": sum(r["all_tests"] for r in rows)}
-    for key in ("depth_1", "depth_2", "first_three", "alphabetical_three", "symbol_depth_2"):
+    for key in ("depth_1", "depth_2", "first_three", "alphabetical_three", "symbol_depth_2", "hybrid"):
         result[key] = {"hits": sum(len(set(r[key]).intersection(r["edited_tests"])) for r in rows),
                        "suggestions": sum(len(r[key]) for r in rows)}
     return result

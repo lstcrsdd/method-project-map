@@ -373,7 +373,7 @@ All commands: `pmap <command> --help`.
 | `pmap find NAME` | find classes, functions, methods | `--repo`, `--limit` |
 | `pmap show REF` | one node with links and users | `--repo` |
 | `pmap source REF` | source of one node | `--repo`, `--context N` |
-| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--symbols`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
+| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--symbols`, `--hybrid`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
 | `pmap check FOLDER` | compare with `design.yaml`; list gaps between languages | `--design`, `--json`, `--strict`, `--include-type-only` |
 | `pmap twins FOLDER` | find the same logic written by hand in several languages; `--exec` runs the copies on the same inputs and compares the output | `--exec`, `--config FILE`, `--strict`, `--json`, `--md`, `--min-score` |
 | `pmap stale FOLDER` | changed since the last scan | `--json` |
@@ -396,6 +396,12 @@ The default depth of two counts resolved links between individual nodes, includi
 For removed and moved sources, the tool reads regular source files and manifests from Git into a temporary directory, applies that revision's ignore rules and runs the scanner. No checkout or prior scan is needed. A move has an old path and a new path. Old links are evidence about the comparison commit, even if a caller has since been updated. JSON keeps them under `baseline` with the full commit ID. If the snapshot exceeds 256 MiB or cannot be read, the current report still works and `history_error` explains the gap.
 
 `pmap impact --tests-only --limit 3` prints up to three paths, one per line. Omit the limit for the full list. Warnings go to stderr. Candidate tests must be present on the current map. Changed tests come first, then the closest users, with calls and inheritance before imports at the same distance. The CLI never runs these tests. Use `--json` separately for all results, including `test_candidates`.
+
+**Choose tests to run first.** Run `pmap impact --hybrid --tests-only` for Git changes or `pmap impact --hybrid Class.method --tests-only` for a named declaration. Use `--since` or `--depth` as above. MCP accepts `{"hybrid": true, "tests_only": true}` with optional names or IDs in `paths`. Choose one of `--symbols` and `--hybrid`.
+
+The priority list starts with edited tests (`edited`) and tests connected to changed declarations (`symbol`). For each declaration without a test path, it adds all tests tied at the closest file distance (`nearest_file`). In mixed edits, direct test users of files with module-level changes also qualify. With no selected declarations or an incomplete scan the tool retains the wider candidates (`file_fallback`). A missing Git snapshot triggers the same precaution for available results.
+
+Use `pmap impact --hybrid --json` for the priority list in `test_candidates`, the remaining paths in `additional_tests` and the reason per path in `test_reasons`. The two lists together preserve the candidates found by either traversal. `symbol_evidence` records declarations and links, including a separate section under `baseline` for former callers. The shortlist can miss dynamic calls and dependencies beyond the chosen depth. Run the full suite before merging.
 
 ## 9. Troubleshooting
 

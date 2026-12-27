@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from pmap.git_snapshot import changes, revision_map
+from pmap.hybrid import apply_selection, dependency_edges, prioritize
 from pmap.langs.bridges import describe as describe_bridge
 from pmap.models import ActualMap, ActualEdge
 from pmap.symbols import line_ranges, resolve_symbols, touched
@@ -35,9 +36,7 @@ def impact(actual: ActualMap, paths: list[str], depth: int = 2, *, symbol_ids: s
     focused = symbol_ids is not None
     roots = sorted(symbol_ids) if symbol_ids is not None else seeds
     incoming: dict[str, dict[str, ActualEdge]] = defaultdict(dict)
-    for edge in actual.edges:
-        if edge.confidence != "resolved" or edge.kind not in ("calls", "imports", "inherits") or edge.type_only:
-            continue
+    for edge in dependency_edges(actual):
         if edge.from_id not in locations or edge.to_id not in locations:
             continue
         if focused:
@@ -117,7 +116,7 @@ def _historical(report: dict, current: set[str], commit: str, old: dict, removed
 
 
 def _symbol_changes(actual: ActualMap, root: Path, commit: str, changed: list[str],
-                    removed: list[str], depth: int) -> dict:
+                    removed: list[str], depth: int, hybrid: bool = False) -> dict:
     locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
     current = set(locations.values())
     paths = sorted(set(changed).intersection(current) | set(removed))
@@ -151,33 +150,56 @@ def _symbol_changes(actual: ActualMap, root: Path, commit: str, changed: list[st
     report = impact(actual, changed, depth, symbol_ids=ids)
     if error:
         report["history_error"] = error
+    outside.update(path for path in after if not after[path] and path not in before)
+    outside.update(whole - {locations[key] for key in ids})
+    if hybrid:
+        broad = impact(actual, changed, depth)
+        reasons = prioritize(actual, broad, report, outside)
+        prior_reasons = {}
+        if error:
+            broad["history_error"] = error
     if previous is not None and (old_ids or previous.errors or removed):
         old_paths = sorted({n.location.path for n in previous.nodes if n.location and n.id in old_ids})
         old = impact(previous, old_paths, depth, symbol_ids=old_ids)
         _historical(report, current, commit, old, removed)
-    outside.update(path for path in after if not after[path] and path not in before)
-    report["outside_symbols"] = sorted(outside | (whole - {locations[key] for key in ids}))
+        if hybrid:
+            prior_files = sorted(set(old_paths) | set(removed))
+            old_broad = impact(previous, prior_files, depth)
+            prior_reasons = prioritize(previous, old_broad, old, outside | set(removed), current)
+            _historical(broad, current, commit, old_broad, removed)
+    if hybrid:
+        apply_selection(broad, report, reasons, prior_reasons)
+        broad["outside_symbols"] = sorted(outside)
+        return broad
+    report["outside_symbols"] = sorted(outside)
     return report
 
 
 def review(actual: ActualMap, root: Path, paths: list[str] | None = None,
-           since: str | None = None, depth: int = 2, symbols: bool = False) -> dict:
+           since: str | None = None, depth: int = 2, symbols: bool = False, hybrid: bool = False) -> dict:
     if paths is not None and since is not None:
         raise ValueError("Choose either explicit references or a Git revision")
     if since is not None and not isinstance(since, str):
         raise ValueError("Expected a Git revision")
-    if type(symbols) is not bool:
-        raise ValueError("symbols must be a boolean")
+    if type(symbols) is not bool or type(hybrid) is not bool:
+        raise ValueError("symbols and hybrid must be booleans")
+    if symbols and hybrid:
+        raise ValueError("Choose either --symbols or --hybrid")
     if paths is not None:
-        if symbols:
+        if symbols or hybrid:
             ids = resolve_symbols(actual, paths)
             files = sorted({n.location.path for n in actual.nodes if n.id in ids})
-            return impact(actual, files, depth, symbol_ids=ids)
+            focused = impact(actual, files, depth, symbol_ids=ids)
+            if not hybrid:
+                return focused
+            broad = impact(actual, files, depth)
+            apply_selection(broad, focused, prioritize(actual, broad, focused, set()))
+            return broad
         return impact(actual, paths, depth)
 
     commit, changed, removed = changes(root, since)
-    if symbols:
-        return _symbol_changes(actual, root, commit, changed, removed, depth)
+    if symbols or hybrid:
+        return _symbol_changes(actual, root, commit, changed, removed, depth, hybrid)
     report = impact(actual, changed, depth)
     if not removed:
         return report
@@ -193,9 +215,11 @@ def review(actual: ActualMap, root: Path, paths: list[str] | None = None,
 
 def coverage_warnings(report: dict, limit: int = 30) -> list[str]:
     warnings = []
+    if report.get("additional_tests"):
+        warnings.append(f"{len(report['additional_tests'])} additional test file(s) in --json (additional_tests).")
     if report.get("outside_symbols"):
-        warnings.append("Changes outside declarations (also review in file mode): "
-                        + _names(report["outside_symbols"], limit))
+        hint = "file fallback" if "test_reasons" in report else "also review in file mode"
+        warnings.append(f"Changes outside declarations ({hint}): " + _names(report["outside_symbols"], limit))
     if "history_error" in report:
         warnings.append(report["history_error"])
     for label, data in [("", report), ("Baseline: ", report.get("baseline", {}))]:
@@ -248,6 +272,9 @@ def format_impact(report: dict, limit: int = 30, tests_only: bool = False) -> st
             lines.append(f"Previous symbols (paths and lines at {old['commit'][:12]}): "
                          + _names([f"{s['id']} ({s['path']}:{s['line']})" for s in old["symbols"]], limit))
             dependencies(old["dependents"])
+        elif old and old.get("symbol_evidence", {}).get("symbols") and not old["removed"]:
+            lines.append(f"Previous callers (paths and lines at {old['commit'][:12]}):")
+            dependencies(old["dependents"])
         elif old and old["removed"]:
             lines.append(f"Removed or moved files (paths and lines at {old['commit'][:12]}): "
                          + _names(old["removed"], limit))
@@ -255,6 +282,7 @@ def format_impact(report: dict, limit: int = 30, tests_only: bool = False) -> st
         if report["unmapped"]:
             lines.append("Outside the map: " + _names(report["unmapped"], limit))
     if report["test_candidates"] or tests_only:
-        lines.append("Test candidates: " + (_names(report["test_candidates"], limit) or "none found"))
+        label = "Priority tests" if "test_reasons" in report else "Test candidates"
+        lines.append(label + ": " + (_names(report["test_candidates"], limit) or "none found"))
     lines.extend(coverage_warnings(report, limit))
     return "\n".join(lines) + "\n"

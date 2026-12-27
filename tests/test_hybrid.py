@@ -1,0 +1,200 @@
+"""Regression cases for prioritizing tests without losing the wider evidence."""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from pmap.cli import main
+from pmap.impact import format_impact, review
+from pmap.mcp import PmapServer
+from pmap.scanner import ProjectScanner
+from tests.test_langs import needs
+
+
+class TestHybrid(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.maths = "def add(a, b): return a + b\ndef sub(a, b): return a - b\n"
+        self.put("maths.py", self.maths)
+        self.put("orders.py", "from maths import add\ndef total(): return add(1, 2)\n")
+        self.put("test_orders.py", "from orders import total\ndef test_total(): assert total() == 3\n")
+        self.put("test_other.py", "from maths import sub\ndef test_sub(): assert sub(3, 1) == 2\n")
+
+    def put(self, rel, text):
+        (self.root / rel).write_text(text, encoding="utf-8")
+
+    def scan(self):
+        return ProjectScanner().scan_repository(self.root)
+
+    def cli(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(main(["impact", "--repo", str(self.root), "--hybrid", *args]), 0, err.getvalue())
+        return out.getvalue(), err.getvalue()
+
+    def test_exact_caller_beats_closer_unrelated_test(self):
+        data = json.loads(self.cli("add", "--json")[0])
+        self.assertEqual(data["test_candidates"], ["test_orders.py"])
+        self.assertEqual(data["additional_tests"], ["test_other.py"])
+        self.assertEqual(data["test_reasons"], {"test_orders.py": "symbol", "test_other.py": "additional"})
+        focused = review(self.scan(), self.root, ["add"], symbols=True)
+        self.assertEqual(data["symbol_evidence"], {k: focused[k] for k in ("symbols", "dependents")})
+        out, err = self.cli("sym:maths:add", "--tests-only")
+        self.assertEqual(out, "test_orders.py\n")
+        self.assertIn("1 additional", err)
+        self.assertEqual(self.cli("add", "--depth", "1", "--tests-only")[0], "test_other.py\n")
+
+    def test_independent_changes_ties_and_indirect_imports(self):
+        self.put("dynamic.py", "def lookup(): pass\n")
+        self.put("api.py", "import dynamic\n")
+        for letter in "ab":
+            self.put(f"test_{letter}.py", "import api\n")
+        self.put("test_far.py", "import test_b\n")
+        actual = self.scan()
+        data = review(actual, self.root, ["add", "lookup"], hybrid=True, depth=3)
+        self.assertEqual(data["test_candidates"], ["test_orders.py", "test_a.py", "test_b.py"])
+        self.assertEqual(data["additional_tests"], ["test_other.py", "test_far.py"])
+        self.assertEqual(data["test_reasons"]["test_b.py"], "nearest_file")
+        broad = review(actual, self.root, ["maths.py", "dynamic.py"], depth=3)
+        self.assertCountEqual(data["test_candidates"] + data["additional_tests"], broad["test_candidates"])
+
+    def test_uncovered_sibling_keeps_file_witness(self):
+        self.put("maths.py", self.maths + "def hidden(): pass\n")
+        data = review(self.scan(), self.root, ["add", "hidden"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"test_orders.py": "symbol", "test_other.py": "nearest_file"})
+
+    def test_no_implicit_cap_or_duplicate_paths(self):
+        for letter in "abcd":
+            self.put(f"test_{letter}.py", "from maths import add\ndef test_sum(): assert add(2, 1) == 3\n")
+        expected = [f"test_{letter}.py" for letter in "abcd"] + ["test_orders.py"]
+        self.assertEqual(self.cli("add", "add", "--tests-only")[0].splitlines(), expected)
+        self.assertEqual(self.cli("add", "--tests-only", "--limit", "3")[0].splitlines(), expected[:3])
+
+    def test_incomplete_map_preserves_wider_candidates(self):
+        self.put("broken.py", "def broken(:\n")
+        data = review(self.scan(), self.root, ["add"], hybrid=True)
+        self.assertEqual(data["scan_errors"], ["broken.py"])
+        self.assertEqual(data["test_reasons"]["test_other.py"], "file_fallback")
+        self.assertEqual(data["additional_tests"], [])
+        actual = self.scan()
+        actual.errors.clear()
+        actual.languages["typescript"] = {"mapped": False}
+        self.assertEqual(review(actual, self.root, ["add"], hybrid=True)["additional_tests"], [])
+
+    def test_no_type_only_or_inferred_fallback(self):
+        self.put("flags.py", "def flag(): return 1\n")
+        self.put("test_flags.py", "import flags\n")
+        for field, value in [("type_only", True), ("confidence", "inferred")]:
+            actual = self.scan()
+            edge = next(e for e in actual.edges if e.kind == "imports" and "flags" in e.from_id)
+            setattr(edge, field, value)
+            data = review(actual, self.root, ["flag"], hybrid=True)
+            self.assertEqual(data["test_reasons"], {})
+
+    def test_mcp_and_invalid_modes(self):
+        server = PmapServer(str(self.root))
+        result = server.impact({"hybrid": True, "paths": ["add"], "tests_only": True})
+        self.assertIn("Priority tests: test_orders.py", result)
+        self.assertIn("1 additional", result)
+        for args in ({"symbols": True, "hybrid": True}, {"hybrid": "false"}):
+            with self.assertRaises(ValueError):
+                server.impact(args)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            main(["impact", "--symbols", "--hybrid"])
+
+    @needs("typescript")
+    def test_typescript_selects_only_relevant_import(self):
+        self.put("ops.ts", "export function inc(n:number){return n+1}\nexport function dec(n:number){return n-1}\n")
+        for op in ("inc", "dec"):
+            self.put(f"{op}.test.ts", f'import {{{op}}} from "./ops"; {op}(1);')
+        data = review(self.scan(), self.root, ["inc"], hybrid=True)
+        self.assertEqual(data["test_candidates"], ["inc.test.ts"])
+        self.assertEqual(data["additional_tests"], ["dec.test.ts"])
+
+    def baseline(self):
+        if not shutil.which("git"):
+            self.skipTest("git required")
+        for args in (["init", "-q"], ["add", "."], ["commit", "-qm", "base"]):
+            subprocess.check_call(["git", "-c", "user.name=Tests", "-c", "user.email=tests@example.org",
+                                   "-c", "commit.gpgsign=false", *args], cwd=self.root)
+
+    def test_edited_tests_first_and_history_failure(self):
+        self.put("test_edited.py", "def test_one(): pass\n")
+        self.baseline()
+        self.put("maths.py", self.maths.replace("+", "*"))
+        self.put("test_edited.py", "def test_one(): assert True\n")
+        data = review(self.scan(), self.root, hybrid=True)
+        self.assertEqual(data["test_candidates"], ["test_edited.py", "test_orders.py"])
+        self.assertEqual(data["test_reasons"]["test_edited.py"], "edited")
+        with patch("pmap.impact.revision_map", side_effect=ValueError("snapshot unavailable")):
+            data = review(self.scan(), self.root, hybrid=True)
+        self.assertIn("snapshot unavailable", data["history_error"])
+        self.assertEqual(data["test_reasons"]["test_other.py"], "file_fallback")
+
+    def test_compare_to_failures_in_a_controlled_fixture(self):
+        # Four call paths, a dynamic lookup in another module, and a passing sibling.
+        for n in (3, 5, 7):
+            self.put(f"test_add_{n}.py", f"from maths import add\ndef test_sum(): assert add(1, {n}) == {1+n}\n")
+        self.put("rates.py", "def tax(n): return n // 5\n")
+        self.put("runtime.py", 'import rates\ndef quote(n): return getattr(rates, "tax")(n)\n')
+        self.put("test_tax.py", "from runtime import quote\ndef test_tax(): assert quote(50) == 10\n")
+        self.baseline()
+
+        def failures():
+            # Only execute the small fixture created above, in a fresh interpreter.
+            script = """
+import json, pathlib, runpy, sys
+sys.path.insert(0, ".")
+failed = []
+for path in pathlib.Path(".").glob("test_*.py"):
+    for name, func in runpy.run_path(str(path)).items():
+        if name.startswith("test_"):
+            try:
+                func()
+            except AssertionError:
+                failed.append(path.name)
+print(json.dumps(failed))
+"""
+            return json.loads(subprocess.check_output([sys.executable, "-IB", "-c", script], cwd=self.root))
+
+        self.assertEqual(failures(), [])
+        self.put("maths.py", self.maths.replace("+", "*"))
+        self.put("rates.py", "def tax(n): return n // 4\n")
+        actual = self.scan()
+        hybrid = review(actual, self.root, hybrid=True)
+        failed = failures()
+        self.assertEqual(len(failed), 5)
+        self.assertCountEqual(hybrid["test_candidates"], failed)
+        self.assertEqual(hybrid["additional_tests"], ["test_other.py"])
+        self.assertEqual(hybrid["test_reasons"]["test_tax.py"], "nearest_file")
+        self.assertNotIn("test_tax.py", review(actual, self.root, symbols=True)["test_candidates"])
+        self.assertEqual(len(review(actual, self.root)["test_candidates"]), 6)
+
+    def test_module_only_and_mixed_changes(self):
+        self.baseline()
+        self.put("maths.py", "UNIT = 2\n" + self.maths)
+        data = review(self.scan(), self.root, hybrid=True)
+        self.assertEqual(set(data["test_reasons"].values()), {"file_fallback"})
+        self.assertCountEqual(data["test_candidates"], ["test_orders.py", "test_other.py"])
+        self.put("maths.py", "UNIT = 2\n" + self.maths.replace("+", "*"))
+        data = review(self.scan(), self.root, hybrid=True)
+        self.assertEqual(data["test_reasons"], {"test_orders.py": "symbol", "test_other.py": "nearest_file"})
+
+    def test_deleted_declaration_and_deleted_test(self):
+        self.baseline()
+        self.put("maths.py", self.maths.splitlines(keepends=True)[1])
+        (self.root / "test_other.py").unlink()
+        data = review(self.scan(), self.root, hybrid=True)
+        self.assertEqual(data["test_reasons"], {"test_orders.py": "symbol"})
+        self.assertEqual(data["baseline"]["symbol_evidence"]["symbols"][0]["id"], "sym:maths:add")
+        self.assertIn(data["baseline"]["commit"][:12], format_impact(data))

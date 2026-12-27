@@ -166,7 +166,7 @@ def cmd_impact(args: argparse.Namespace) -> int:
         return 2
     root = Path(args.repo).resolve()
     try:
-        report = review(load_map(root), root, args.paths or None, args.since, args.depth, args.symbols)
+        report = review(load_map(root), root, args.paths or None, args.since, args.depth, args.symbols, args.hybrid)
     except (ValueError, OSError) as exc:
         print(f"pmap impact: {exc}", file=sys.stderr)
         return 2
@@ -376,8 +376,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_source.set_defaults(func=cmd_source)
 
     p_impact = subparsers.add_parser("impact", help="Find dependent files and test candidates for a change")
-    p_impact.add_argument("paths", nargs="*", help="File paths or, with --symbols, names/IDs (default: Git changes)")
-    p_impact.add_argument("--symbols", action="store_true", help="Trace individual declarations and their callers")
+    p_impact.add_argument("paths", nargs="*", help="File paths or, with --symbols or --hybrid, names/IDs (default: Git changes)")
+    mode = p_impact.add_mutually_exclusive_group()
+    mode.add_argument("--hybrid", action="store_true", help="Prioritize symbol hits and nearby file-level tests")
+    mode.add_argument("--symbols", action="store_true", help="Trace individual declarations and their callers")
     p_impact.add_argument("--repo", default=".", help="Repository root (default: current directory)")
     p_impact.add_argument("--since", help="Compare the working tree to this Git revision (default: HEAD)")
     p_impact.add_argument("--depth", type=int, default=2, help="Maximum dependency hops (default: 2)")
