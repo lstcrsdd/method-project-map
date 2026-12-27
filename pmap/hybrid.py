@@ -313,21 +313,114 @@ def _incomplete(actual: ActualMap, broad: dict, tests: set[str]) -> bool:
     return any(e.path in reached for e in actual.errors)
 
 
-def _star_users(actual: ActualMap, modules: set[str], depth: int) -> set[str]:
+def _bound_users(actual: ActualMap, selected: set[str], tests: set[str], depth: int) -> set[str]:
+    """Rank tests calling a same-named method exposed through a binding module.
+
+    The module must construct the changed method's owner, refer to that
+    method's bind and supply a named import to the test. This is a hint,
+    not proof of receiver identity or a new call edge.
+    """
+    if depth < 2:
+        return set()
+    methods = defaultdict(set)
+    for node in actual.nodes:
+        if (node.id in selected and node.kind == "method" and node.location
+                and node.location.path.endswith(_JS_EXTS)):
+            methods[node.parent_id].add(node.name)
+    if not methods:
+        return set()
+    constructs = defaultdict(set)
+    bound = defaultdict(set)
+    calls = defaultdict(set)
+    imports = []
+    for edge in actual.edges:
+        if edge.type_only or not edge.location:
+            continue
+        path = edge.location.path
+        if edge.kind == "calls":
+            if edge.confidence == "resolved" and edge.to_id in methods:
+                constructs[edge.from_id].update(methods[edge.to_id])
+            expr = edge.target_symbol or ""
+            if expr.endswith(".bind"):
+                bound[edge.from_id].add(expr[:-5].rsplit(".", 1)[-1])
+            if path in tests:
+                calls[path].add(expr)
+        elif (edge.kind == "imports" and edge.confidence == "resolved"
+              and edge.import_bindings and path in tests):
+            imports.append((path, edge.to_id, edge.import_bindings))
+    return {path for path, module, bindings in imports
+            if any(local in calls[path] and name in constructs[module] and name in bound[module]
+                   for local, name in bindings.items())}
+
+
+def _star_users(actual: ActualMap, modules: set[str], depth: int) -> dict[str, str]:
     """For module edits, allow one explicit export-star hop before the file budget."""
     if depth < 2 or not any(p.endswith(_JS_EXTS) for p in modules):
-        return set()
-    locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
+        return {}
+    nodes = {n.id: n for n in actual.nodes if not n.external and n.location}
+    locations = {key: n.location.path for key, n in nodes.items()}
     users: dict[str, set[str]] = defaultdict(set)
     barrels = set()
+    stars = defaultdict(set)
+    runtime = defaultdict(set)
+    links = defaultdict(list)
+    calls = defaultdict(lambda: defaultdict(set))
+    tests = {path for path in set(locations.values()) if is_test_path(path)}
     for edge in dependency_edges(actual):
         src, dst = locations.get(edge.from_id), locations.get(edge.to_id)
         if not src or not dst or src == dst or not src.endswith(_JS_EXTS):
             continue
         users[dst].add(src)
-        if edge.source == STAR_EXPORT and edge.kind == "imports" and dst in modules:
-            barrels.add(src)
-    return {p for p in _distances(users, barrels, depth) if is_test_path(p)}
+        if edge.source == STAR_EXPORT and edge.kind == "imports":
+            stars[src].add(dst)
+            if dst in modules:
+                barrels.add(src)
+        else:
+            runtime[src].add(dst)
+        if src in tests:
+            links[src].append((dst, edge))
+    if not barrels:
+        return {}
+    paths = _distances(users, barrels, depth)
+    errors = {e.path for e in actual.errors}
+    # Never discard evidence just because an indirect path is longer than
+    # the budget for discovering tests. Keep paths through parse errors.
+    affected = _distances(users, modules, len(users))
+    incomplete = _distances(users, errors, len(users))
+    # An unrelated export alongside an ordinary import of the change
+    # does not make the importing module a forwarding path.
+    forwarding = {src for src, targets in stars.items()
+                  if targets & barrels and runtime[src].isdisjoint(affected)}
+    for edge in actual.edges:
+        src = locations.get(edge.from_id)
+        if src not in tests or edge.kind != "calls" or not edge.target_symbol:
+            continue
+        target = nodes.get(edge.to_id)
+        calls[src][edge.target_symbol].add(
+            (target.name, target.location.path) if target and edge.confidence == "resolved" else None
+        )
+
+    def unrelated(test, dst, edge):
+        # A second barrel may expose hundreds of siblings. Require a
+        # resolved call to a different source for every imported binding.
+        if (dst not in forwarding or edge.kind != "imports" or not edge.import_bindings
+                or test in incomplete):
+            return False
+        for local, exported in edge.import_bindings.items():
+            targets = calls[test][local]
+            if len(targets) != 1 or None in targets:
+                return False
+            name, origin = next(iter(targets))
+            if name != exported or origin in affected or origin == test:
+                return False
+        return True
+
+    result = {}
+    for path in paths.keys() & links.keys():
+        routes = [(dst, edge) for dst, edge in links[path] if paths.get(dst, depth) < depth]
+        reserve = routes and all(unrelated(path, dst, edge) for dst, edge in routes)
+        result[path] = "additional" if reserve else "reexport_hint"
+    return result
 
 
 def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
@@ -345,16 +438,16 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
         allowed -= _python_support(actual, allowed)
         reasons.update(dict.fromkeys(_matching_names(actual, selected, allowed), "name_hint"))
         reasons.update(dict.fromkeys(_usage_hints(actual, selected, allowed, broad["depth"]), "usage_hint"))
+        reasons.update(dict.fromkeys(_bound_users(actual, selected, allowed, broad["depth"]), "usage_hint"))
         reasons.update(_fallback(actual, selected, outside, allowed, broad["depth"]))
         for path in allowed.intersection(broad["scan_errors"]):
             reasons[path] = "file_fallback"
     reasons.update(dict.fromkeys(allowed.intersection(focused["test_candidates"]), "symbol"))
     reasons.update(dict.fromkeys(edited, "edited"))
     modules = outside.intersection(broad["changed"])
-    extra = _star_users(actual, modules, broad["depth"]) - reasons.keys()
-    if current is not None:
-        extra.intersection_update(current)
-    reasons.update(dict.fromkeys(extra, "reexport_hint"))
+    for path, reason in _star_users(actual, modules, broad["depth"]).items():
+        if current is None or path in current:
+            reasons.setdefault(path, reason)
     return reasons
 
 

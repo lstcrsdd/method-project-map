@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import List, Optional
 
 from pmap.langs.base import (RESULT, UNTRACKED, Call, Decl, FileFacts, Import, base_type_name, end_line_of, line_of,
@@ -564,9 +565,38 @@ def _nested_functions(root):
         stack.extend(reversed(node.named_children))
 
 
+def _interface_overloads(parser, src: bytes, original):
+    """Retry TS generic overloads where the grammar misses a newline separator.
+
+    Only replace indentation bytes. Accept the retry only when every inserted
+    separator belongs to an interface and precedes a generic call signature.
+    In particular, never repair an expression, comment, string or JSX element.
+    """
+    offsets = [m.start() for m in re.finditer(rb"(?m)^[ \t](?=[ \t]*<[A-Za-z_$])", src)]
+    if not offsets:
+        return original
+    code = bytearray(src)
+    for offset in offsets:
+        code[offset] = ord(";")
+    retry = parser.parse(bytes(code))
+    if retry.root_node.has_error:
+        return original
+    for offset in offsets:
+        token = retry.root_node.descendant_for_byte_range(offset, offset + 1)
+        if token is None or token.type != ";" or token.parent is None or token.parent.type != "interface_body":
+            return original
+        signature = token.next_named_sibling
+        if signature is None or signature.type != "call_signature":
+            return original
+    return retry
+
+
 def extract(src: bytes, rel_path: str, ext: str) -> FileFacts:
     grammar = GRAMMAR_BY_EXT.get(ext, "javascript")
-    tree = parser_for(grammar).parse(src)
+    parser = parser_for(grammar)
+    tree = parser.parse(src)
+    if grammar in ("typescript", "tsx") and tree.root_node.has_error:
+        tree = _interface_overloads(parser, src, tree)
     language = "typescript" if grammar in ("typescript", "tsx") else "javascript"
     facts = FileFacts(rel_path=rel_path, language=language, line_end=max(1, tree.root_node.end_point[0] + 1))
     facts.syntax_errors = 1 if tree.root_node.has_error else 0

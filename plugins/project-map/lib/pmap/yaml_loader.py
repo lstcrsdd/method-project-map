@@ -307,6 +307,12 @@ def validate_pmf_document(doc: dict[str, Any], schema_path: str | Path | None = 
                     errors.append(f"edges[{idx}].candidates must be a non-empty list of node ids")
                 if "type_only" in edge and not isinstance(edge["type_only"], bool):
                     errors.append(f"edges[{idx}].type_only must be a boolean")
+                if "import_bindings" in edge:
+                    bindings = edge["import_bindings"]
+                    if not isinstance(bindings, dict) or not bindings or not all(
+                        isinstance(s, str) and s for pair in bindings.items() for s in pair
+                    ):
+                        errors.append(f"edges[{idx}].import_bindings must map non-empty names to names")
                 if edge.get("confidence") == "resolved" and str(edge.get("to", "")).startswith(
                     ("unresolved:", "ambiguous:")
                 ):

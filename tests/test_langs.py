@@ -60,6 +60,8 @@ class TestTypeScript(LangCase):
     def test_imports_through_alias_barrel_and_types(self) -> None:
         mod = "mod:src/billing/invoice.ts"
         self.assertEdge(mod, "mod:src/core/index.ts", "resolved", "imports")  # "@core/index" via tsconfig paths
+        self.assertEqual(self.edge(mod, "mod:src/core/index.ts", "imports").import_bindings,
+                         {"totalLines": "sum", "Money": "Money", "log": "log"})
         self.assertTrue(any(e.type_only for e in self.map.edges if e.from_id == mod and e.to_id == "mod:src/models/order.ts"))
         self.assertEdge("mod:src/app.tsx", "ext:react", "resolved", "imports")
         self.assertEdge("mod:src/broken.ts", "unresolved:import:./missing", "unresolved", "imports")

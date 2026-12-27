@@ -168,7 +168,7 @@ def _owning_module_id(node_id: str, nodes_by_id: dict[str, ActualNode]) -> str:
 def check_reflexion(design: DesignMap, actual: ActualMap, include_type_only: bool = False) -> ReflexionReport:
     """Run the Murphy & Notkin Reflexion Model comparison.
 
-    Only `resolved` edges are lifted to subsystems. Imports used purely for type checking are
+    Only `resolved` edges are lifted to subsystems. Links used purely for type checking are
     skipped unless `include_type_only` is set. Everything left out is counted in `warnings`.
     """
     nodes_by_id: dict[str, ActualNode] = {n.id: n for n in actual.nodes}
@@ -287,7 +287,7 @@ def check_reflexion(design: DesignMap, actual: ActualMap, include_type_only: boo
             "the report covers statically proven dependencies only"
         )
     if type_only_edges:
-        warnings.append(f"{type_only_edges} type-checking-only import(s) skipped (use --include-type-only to count them)")
+        warnings.append(f"{type_only_edges} type-checking-only edge(s) skipped (use --include-type-only to count them)")
 
     return ReflexionReport(
         project_name=design.project_name,

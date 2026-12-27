@@ -336,7 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument(
         "--include-type-only",
         action="store_true",
-        help="Also count imports made only for type checking (`if TYPE_CHECKING:`)",
+        help="Also count type-only dependencies, including imports and TypeScript interface extension",
     )
     p_check.set_defaults(func=cmd_check)
 

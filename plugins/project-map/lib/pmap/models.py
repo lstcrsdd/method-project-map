@@ -102,9 +102,10 @@ class ActualEdge:
     target_symbol: str | None = None
     location: EdgeLocation | None = None
     candidates: list[str] | None = None  # possible targets of an `inferred` edge
-    type_only: bool = False  # import used only for type checking (`if TYPE_CHECKING:`)
+    type_only: bool = False  # type-checking-only import or interface inheritance
     # A link between languages (pmap/langs/bridges.py): {"via", "name", "method"?, "to": {"path", "line"}?, "missing"?}
     bridge: dict[str, Any] | None = None
+    import_bindings: dict[str, str] | None = None  # named ES imports, local name -> exported name
 
     def to_dict(self) -> dict[str, Any]:
         res: dict[str, Any] = {
@@ -122,6 +123,8 @@ class ActualEdge:
             res["type_only"] = True
         if self.bridge:
             res["bridge"] = dict(self.bridge)
+        if self.import_bindings:
+            res["import_bindings"] = dict(self.import_bindings)
         return res
 
     @classmethod
@@ -138,6 +141,7 @@ class ActualEdge:
             candidates=list(data["candidates"]) if data.get("candidates") is not None else None,
             type_only=bool(data.get("type_only", False)),
             bridge=dict(data["bridge"]) if data.get("bridge") else None,
+            import_bindings=dict(data["import_bindings"]) if data.get("import_bindings") else None,
         )
 
 

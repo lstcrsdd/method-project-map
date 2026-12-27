@@ -30,6 +30,8 @@ MANIFESTS = {
     "js-holdout": "impact-js.json",
     "js-check": "impact-js.json",
     "js-final": "impact-js.json",
+    "ts-check": "impact-ts.json",
+    "ts-other": "impact-ts.json",
 }
 
 JS_LAYOUTS = {
@@ -38,6 +40,8 @@ JS_LAYOUTS = {
     "tj/commander.js": ("lib", ".js"),
     "immerjs/immer": ("src", ".ts"),
     "remeda/remeda": ("packages/remeda/src", ".ts"),
+    "toss/es-toolkit": ("src", ".ts"),
+    "fabian-hiller/valibot": ("library/src", ".ts"),
 }
 
 

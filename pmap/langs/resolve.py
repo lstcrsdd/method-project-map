@@ -260,14 +260,15 @@ class Resolver:
 
     def edge(self, src: str, dst: str, kind: str, confidence: str, path: str, line: int, facts: FileFacts,
              target: Optional[str] = None, candidates: Optional[List[str]] = None, type_only: bool = False,
-             source: Optional[str] = None) -> None:
-        key = (src, dst, kind, line, type_only, source)
+             source: Optional[str] = None, bindings: Optional[Dict[str, str]] = None) -> None:
+        key = (src, dst, kind, line, type_only, source, tuple(sorted(bindings.items())) if bindings else None)
         if key in self._edge_keys:
             return
         self._edge_keys.add(key)
         self.edges.append(ActualEdge(from_id=src, to_id=dst, kind=kind, confidence=confidence,
                                      source=source or f"tree-sitter-{facts.language}", target_symbol=target,
-                                     location=EdgeLocation(path, line), candidates=candidates, type_only=type_only))
+                                     location=EdgeLocation(path, line), candidates=candidates, type_only=type_only,
+                                     import_bindings=bindings))
 
     def external(self, name: str) -> str:
         ext_id = f"ext:{name}"
@@ -536,8 +537,13 @@ class _FileEnv:
             source = javascript.STAR_EXPORT
         target_rel = self.r.js.resolve(self.f.rel_path, imp.target, imp.commonjs)
         if target_rel is not None:
+            bindings = None
+            if imp.names and not (imp.alias or imp.default or imp.commonjs or imp.reexport or imp.type_only):
+                names = {local: orig for orig, local in imp.names if local and orig}
+                if len(names) == len(imp.names):
+                    bindings = names
             self.r.edge(self.mod_id, f"mod:{target_rel}", "imports", "resolved", self.f.rel_path, imp.line, self.f,
-                        imp.target, type_only=imp.type_only, source=source)
+                        imp.target, type_only=imp.type_only, source=source, bindings=bindings)
             if imp.reexport:
                 return
             if imp.default:
@@ -738,19 +744,22 @@ class _FileEnv:
 
     def bases(self, decl: Decl) -> None:
         owner = self.r.receiver_of.get(decl.node_id, decl.node_id)  # `impl Trait for Type` gives Type a base
+        # Interface extension is useful for dispatch analysis but emits no JS.
+        type_only = self.f.language == "typescript" and decl.interface
         for written, line in decl.bases:
             target = self.resolve_type(written)
             if target is not None and target[0] == "sym" and self.r.decl_by_id[target[1]].kind == "class":
                 if target[1] not in (decl.node_id, owner):
                     self.r.bases.setdefault(owner, []).append(target[1])
                     self.r.children.setdefault(target[1], []).append(owner)
-                    self.r.edge(decl.node_id, target[1], "inherits", "resolved", self.f.rel_path, line, self.f, written)
+                    self.r.edge(decl.node_id, target[1], "inherits", "resolved", self.f.rel_path, line, self.f,
+                                written, type_only=type_only)
                     self.note_use(target[1])
             else:
                 self.r.foreign.add(owner)  # a library base (or an unknown one) brings methods the map cannot see
                 if target is None and not self.quiet(written.split(".")[0]):
                     self.r.edge(decl.node_id, f"unresolved:{written}", "inherits", "unresolved", self.f.rel_path, line,
-                                self.f, written)
+                                self.f, written, type_only=type_only)
 
     def resolve_type(self, written: str) -> Optional[Target]:
         parts = base_type_name(written).split(".")

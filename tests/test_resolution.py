@@ -153,6 +153,53 @@ class ResolutionTestCase(unittest.TestCase):
 
 @needs("javascript", "typescript")
 class TestCallbackReceivers(ResolutionTestCase):
+    def test_interface_extension_does_not_restore_type_only_import_at_runtime(self):
+        actual = self.scan({
+            "base.ts": "export interface Base<T> {}",
+            "api.ts": 'import type {Base} from "./base"; export interface Api extends Base<number> {}',
+            "job.ts": "export class Job {}",
+            "child.ts": 'import {Job} from "./job"; export class Child extends Job {}',
+        })
+        self.assertCountEqual([(e.from_id, e.to_id, e.confidence, e.type_only)
+                               for e in actual.edges if e.kind == "inherits"], [
+            ("sym:api.ts:Api", "sym:base.ts:Base", "resolved", True),
+            ("sym:child.ts:Child", "sym:job.ts:Job", "resolved", False),
+        ])
+        self.assertEqual(impact(actual, ["base.ts"])["dependents"], [])
+        self.assertTrue(impact(actual, ["job.ts"])["dependents"])
+
+    def test_complete_named_imports_round_trip_without_guessing_other_forms(self):
+        actual = self.scan({
+            "api.ts": "export function read() {} export function write() {} export default read;",
+            "use.ts": """import {read as load} from "./api"; import {write} from "./api";
+import * as ns from "./api";
+import other, {write as save} from "./api";
+import type {read as T} from "./api";
+export {read} from "./api";
+import "./api";""",
+        })
+        doc = actual.to_dict()
+        imports = [e for e in ActualMap.from_dict(doc).edges if e.kind == "imports"]
+        self.assertEqual([e.import_bindings for e in imports if e.location.line == 1],
+                         [{"load": "read"}, {"write": "write"}])
+        self.assertEqual(len(imports), 7)
+        self.assertTrue(all(e.confidence == "resolved" for e in imports))
+        self.assertTrue(all(e.import_bindings is None for e in imports if e.location.line != 1))
+        for invalid in ({}, {"x": ""}, {"": "y"}, {"x": 1}, ["x"]):
+            doc["edges"][0]["import_bindings"] = invalid
+            self.assertTrue(any("import_bindings" in err for err in validate_pmf_document(doc)))
+
+    def test_generic_interface_overloads_preserve_source_lines_and_other_errors(self):
+        source = """export interface Callable {
+  <T>(a: T): T
+  <T extends number>(b: T): T
+}
+export function after() {}"""
+        actual = self.scan({"api.ts": source, "bad.ts": source + "\nconst invalid = ;"})
+        self.assertEqual([(e.path, e.kind) for e in actual.errors], [("bad.ts", "partial_parse")])
+        node = next(n for n in actual.nodes if n.id == "sym:api.ts:after")
+        self.assertEqual((node.location.line_start, node.location.line_end), (5, 5))
+
     def test_type_only_star_does_not_forward_runtime_imports(self):
         actual = self.scan({"api.ts": "export interface Foo {}",
                             "barrel.ts": 'export type * from "./api";'})

@@ -1,4 +1,4 @@
-import { sum, Money, log } from "@core/index";
+import { sum as totalLines, Money, log } from "@core/index";
 import type { Order } from "../models/order";
 import { BaseService } from "../models/order";
 import * as tax from "./tax";
@@ -16,7 +16,7 @@ export class InvoiceService extends BaseService {
   }
 
   issue(order: Order): Money {
-    const amount = new Money(sum(order.lines));
+    const amount = new Money(totalLines(order.lines));
     this.describe();
     tax.apply(amount);
     log("issued");

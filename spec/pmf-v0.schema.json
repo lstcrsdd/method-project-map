@@ -423,9 +423,16 @@
           "minItems": 1,
           "description": "Possible target node IDs of an inferred edge."
         },
+        "import_bindings": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"minLength": 1},
+          "additionalProperties": {"type": "string", "minLength": 1},
+          "description": "Complete named ES import list, keyed by local name with the original exported name as value. Describes syntax only."
+        },
         "type_only": {
           "type": "boolean",
-          "description": "True for imports executed only under typing.TYPE_CHECKING (not a runtime dependency)."
+          "description": "True for type-checking-only dependencies such as TYPE_CHECKING imports and TypeScript interface extension."
         },
         "bridge": {
           "type": "object",
