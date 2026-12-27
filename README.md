@@ -289,16 +289,27 @@ The same can be installed as a plugin:
 
 Agents follow one protocol whatever the transport. Rely on `resolved` links, verify `inferred` ones, read the code for `unresolved`. See [docs/AGENT_PROTOCOL.md](docs/AGENT_PROTOCOL.md).
 
+### Start with a task
+
+```sh
+pmap context . --task 'Cart.total'
+pmap context . --task 'src/cart.py:42'
+git diff | pmap context . --task -
+```
+
+In MCP, pass `{"task":"Cart.total"}` to `pmap_overview`. A match gives paths, line ranges and IDs for `pmap show` or `pmap source`. With a single match you may also see tests and callers. Check the module or class for `[name only]` matches. A symptom without a recognizable name gets a short overview. Task context defaults to 2,000 characters. Omit the task to keep the usual overview.
+
 ### Benchmark
 
-The [first pilot on six upstream fixes](bench/reports/real-pilot.md) compared ordinary search with an 8,000-character Project Map overview across five repositories. Codex passed the public and hidden checks in all 18 attempts per mode. With the overview the first command named the relevant file. Without it, the second did.
+The [three-mode trial](bench/reports/adaptive-pilot.md) ran 54 fresh Codex sessions on the [first pilot’s](bench/reports/real-pilot.md) six upstream fixes across five repositories.
 
-| Per attempt | Normal search | With overview |
-|---|---:|---:|
-| Uncached input per verified fix | 24,570 | 24,370 |
-| Mean seconds, including map setup | 34.16 | 29.59 |
+| Metric | Search | 8,000-character overview | Adaptive |
+|---|---:|---:|---:|
+| Verified fixes | 18/18 | 18/18 | 18/18 |
+| Uncached input per verified fix | 24,764 | 24,298 | 23,284 |
+| Mean seconds, including setup | 34.75 | 30.08 | 31.22 |
 
-Uncached input fell by **0.8%**, with a 95% interval from 4.1% less to 2.2% more. Savings are still uncertain. For known names, try `pmap find` directly. The [text comparison](bench/reports/context-cost.md), [earlier synthetic benchmark](bench/reports/round3-codex-2026-10-19.md) and [roadmap](https://github.com/lstcrsdd/method-project-map/issues/12) explain the next steps.
+Adaptive used **4.2% less** uncached input per fix than the overview (paired 95% ratio interval 0.927–0.989). The estimate against search was **6.0% less**, with an interval spanning parity (0.876–1.009). Two tasks drove most of the difference. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open. See the [earlier text audit](bench/reports/context-cost.md) and [synthetic benchmark](bench/reports/round3-codex-2026-10-19.md).
 
 ## With mDm
 
