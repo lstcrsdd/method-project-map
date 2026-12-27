@@ -299,7 +299,7 @@ git diff | pmap context . --task -
 
 In MCP, pass `{"task":"Cart.total"}` to `pmap_overview`. A match gives paths, line ranges and IDs for `pmap show` or `pmap source`. With a single match you may also see tests and callers. Check the module or class for `[name only]` matches. A symptom without a recognizable name gets a short overview. Task context defaults to 2,000 characters. Omit the task to keep the usual overview.
 
-If you know only the symptom, use words from the source or a quoted error message. Direct search returns up to two numbered excerpts. If other files also match, look under `Other candidates` for up to three more paths with line numbers. Check the match before editing. In MCP pass `direct: true` alongside `task` in `pmap_overview`.
+If you know only the symptom, use words from the source or a quoted error message. Direct search returns up to two numbered excerpts. Include a class name or a failing argument like `retries=0` to help locate a method or branch. In long definitions, `match L42` points to the line that guided the excerpt. If other files also match, look under `Other candidates` for up to three more paths with line numbers. Check the match before editing. In MCP pass `direct: true` alongside `task` in `pmap_overview`.
 
 ```sh
 pmap context examples/toy_project --task '"Invalid order parameters"' --direct
@@ -328,18 +328,18 @@ In MCP, use `pmap_overview` with `with_source: true` and `pmap_bundle` with a `r
 
 ### Benchmark
 
-In an [independent comparison](bench/reports/holdout.md) on 20 new fixes from eight repositories, Codex ran each workflow three times per task. The first response showed a changed file in **19/20 tasks**, up from 11/20. Both map versions showed the same 758 lines of source.
+In the [method and line comparison](bench/reports/localization.md), Codex completed 108 attempts on 12 new upstream tasks across six repositories. The first map response showed a changed region on **5/12 tasks**, up from 4/12. Both versions named a changed file on 10/12.
 
-| Measure | Ordinary search | Direct 0.21 | Direct 0.22 |
+| Measure | Ordinary search | Direct 0.22 | Direct 0.23 |
 | --- | ---: | ---: | ---: |
-| Verified attempts | 59/60 | 58/60 | 59/60 |
-| Uncached input per verified fix | 22,155 | 19,831 | 19,437 |
-| Agent tool calls | 335 | 318 | 328 |
-| Shell commands | 329 | 397 | 417 |
+| Passed runtime checks | 36/36 | 36/36 | 36/36 |
+| Uncached input per verified fix | 22,073 | 19,363 | 19,515 |
+| Agent tool calls | 186 | 210 | 194 |
+| Shell commands | 179 | 295 | 284 |
 
-Direct 0.22 used **12.3% less uncached input per verified fix** than ordinary search (paired 95% interval, 9.1% to 15.5% less). This includes compact test output. The additional 2.0% reduction relative to 0.21 was inconclusive. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open. Direct search is opt-in.
+Direct 0.23 used **11.6% less uncached input per runtime-verified change** than ordinary search (paired 95% interval, 8.3–14.6% less). This includes compact test output. The new ranking gave no clear extra savings over 0.22. A separate TypeScript check found a declaration mismatch on one task across all three workflows. Adding it leaves 33/36 successes per arm and the same relative savings. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open.
 
-Earlier trials cover [direct search](bench/reports/direct-pilot.md), [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md).
+Earlier trials cover [alternative paths on 20 tasks](bench/reports/holdout.md), [direct search](bench/reports/direct-pilot.md), [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md).
 
 ## With mDm
 

@@ -1,0 +1,126 @@
+"""Small parent trees exercise localization without agent runs or external repos."""
+
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from bench import localization_replay as audit
+from pmap.langs import available
+from pmap.scanner import ProjectScanner
+
+
+class TestLocalizationReplay(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.parent = self.root / "parent"
+        self.parent.mkdir()
+        (self.parent / "a.py").write_text(
+            "class Example:\n    def run(self):\n        value = 1\n        return value\n"
+            "\n    def unrelated(self):\n        return 2\n", encoding="utf-8")
+        (self.parent / "b.py").write_text("constant = 3\n", encoding="utf-8")
+        self.case = dict(task="demo", project="org/library", fix="abcd", prompt="Private request")
+        # Two changes in one method, one at module scope.
+        self.changes = {"a.py": [range(3, 4), range(4, 5)], "b.py": [range(1, 2)]}
+        diff = patch.object(audit, "_changes", return_value=self.changes)
+        diff.start()
+        self.addCleanup(diff.stop)
+        revision = patch.object(audit, "revision_map",
+                                side_effect=lambda *args: ProjectScanner().scan_repository(self.parent))
+        self.snapshot = revision.start()
+        self.addCleanup(revision.stop)
+        self.stage("alternatives", "# a.py:6-7  unrelated\n7  return 2\nOther candidates:\nb.py:1\n")
+        self.stage("localized", "# a.py:2-4  Example.run\n2  def run(self):\n3  value = 1\n")
+
+    def stage(self, mode, text):
+        for repeat in range(1, 4):
+            path = self.root / f"demo-{repeat}-{mode}" / "prompt.txt"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("a.py:3\n\nPrivate request\n\nProject Map overview\n" + text,
+                            encoding="utf-8")
+
+    def report(self):
+        return audit.summarize(self.root, self.root, [self.case])
+
+    def test_smallest_declaration_and_path_only_hint(self):
+        summary = self.report()
+        self.snapshot.assert_called_once_with(self.root / "library", "abcd^1")
+        totals = summary["totals"]
+        self.assertEqual((totals["files"], totals["hunks"], totals["declarations"]), (2, 3, 1))
+        self.assertEqual(totals["alternatives"]["files_seen"], 2)
+        self.assertEqual(totals["alternatives"]["hunks_hit"], 0)
+        self.assertEqual(totals["alternatives"]["declarations_hit"], 0)
+        self.assertEqual(totals["localized"]["tasks_with_any_hunk"], 1)
+        self.assertEqual(totals["localized"]["tasks_with_all_hunks"], 0)
+        self.assertEqual(totals["localized"]["lines_shown"], 2)
+        self.assertEqual(totals["localized"]["tasks_with_all_declarations"], 1)
+        row = summary["by_task"]["demo"]["localized"]
+        self.assertEqual(row["locations"], dict(files=["a.py"], hunks=["a.py:3-3"],
+                                                declarations=["a.py:2-4"]))
+        for text in ("Private request", "return 2", "Example.run", "value = 1", str(self.root)):
+            self.assertNotIn(text, json.dumps(summary))
+
+    def test_declaration_hit_does_not_imply_hunk_hit(self):
+        self.stage("localized", "# a.py:2-4\n2  def run(self):\n")
+        row = self.report()["by_task"]["demo"]["localized"]
+        self.assertEqual((row["declarations_hit"], row["hunks_hit"]), (1, 0))
+
+    def test_module_scope_is_not_a_declaration(self):
+        self.changes.pop("a.py")
+        self.stage("localized", "# b.py:1-1\n1  constant = 3\n")
+        totals = self.report()["totals"]
+        self.assertEqual(totals["localized"]["hunks_hit"], 1)
+        self.assertEqual(totals["declarations"], 0)
+        self.assertEqual(totals["localized"]["tasks_with_all_declarations"], 0)
+
+    def test_insertion_on_boundary_requires_both_neighbors_to_fit(self):
+        self.changes.clear()
+        # A change between the method's final line and the next blank line
+        # belongs to the enclosing class, not the method alone.
+        self.changes["a.py"] = [range(4, 6)]
+        row = self.report()["by_task"]["demo"]
+        self.assertEqual(row["targets"]["declarations"], ["a.py:1-7"])
+
+    def test_incomplete_parent_scan_is_not_a_silent_miss(self):
+        self.changes["unmapped.js"] = [range(1, 2)]
+        with self.assertRaisesRegex(ValueError, "Incomplete parent scan"):
+            self.report()
+
+    @unittest.skipUnless(available("javascript"), "Optional JavaScript grammar")
+    def test_javascript_parent(self):
+        (self.parent / "widget.js").write_text("export function run() {\n  return 42\n}\n", encoding="utf-8")
+        self.changes.clear()
+        self.changes["widget.js"] = [range(2, 3)]
+        self.stage("localized", "# widget.js:1-3\n2    return 42\n")
+        row = self.report()["by_task"]["demo"]["localized"]
+        self.assertEqual(row["locations"]["declarations"], ["widget.js:1-3"])
+
+    def test_prompt_must_match_even_before_the_overview(self):
+        path = self.root / "demo-3-localized" / "prompt.txt"
+        path.write_text("changed " + path.read_text(encoding="utf-8"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            self.report()
+
+    def test_missing_repeat_and_invalid_context(self):
+        (self.root / "demo-2-alternatives" / "prompt.txt").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            self.report()
+        for text in ("  ", "x" * 2801):
+            self.stage("alternatives", text)
+            with self.assertRaisesRegex(ValueError, "context"):
+                self.report()
+        self.stage("alternatives", "x" * 2800)
+        self.assertEqual(self.report()["totals"]["tasks"], 1)
+
+    def test_cli_loads_manifest_only_on_demand(self):
+        manifest = self.root / "localization_tasks.json"
+        manifest.write_text(json.dumps([self.case]), encoding="utf-8")
+        stream = io.StringIO()
+        with patch.object(audit, "__file__", str(self.root / "audit.py")), redirect_stdout(stream):
+            audit.main([str(self.root), str(self.root)])
+        self.assertEqual(json.loads(stream.getvalue()), self.report())

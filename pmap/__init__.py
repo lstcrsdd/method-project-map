@@ -1,4 +1,4 @@
 """Method Project Map (pmap) — hierarchical static architecture scanner and Reflexion Model verifier."""
 
-__version__ = "0.22.0"
+__version__ = "0.23.0"
 PMF_VERSION = "0.2.0"

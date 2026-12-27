@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.0
+
+- Focus direct context on an implementation using class and module names, named arguments and resolved calls from short wrappers. Identify the owning class in method headings and mark the matching line in long definitions. A described subclass can include its local base. Long excerpts can share the existing budget.
+- [Compare the first answer and verified changes](bench/reports/localization.md) on 12 new upstream tasks across six repositories. Measure changed declarations, exact diff regions, token usage and agent calls separately.
+
 ## 0.22.0
 
 - Keep up to three other candidate files with line numbers in `--direct` and MCP direct context. The same character limit applies and all previously visible source lines stay in place.

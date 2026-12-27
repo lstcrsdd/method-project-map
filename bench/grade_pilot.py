@@ -101,7 +101,7 @@ def grade(slot, clones, case, *, compact=False, batch=False, direct=False):
     if batch:
         allowed += ("grouped",)
     if direct:
-        allowed += ("ranked", "alternatives")
+        allowed += ("ranked", "alternatives", "localized")
     if (job["task"] != case["task"] or job["mode"] not in allowed
             or type(job["repeat"]) is not int
             or slot.name != f"{case['task']}-{job['repeat']}-{job['mode']}"):

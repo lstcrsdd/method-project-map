@@ -342,7 +342,11 @@ For task context, pass a short bug report, a function name or a path like `src/c
 
 ### Reading several sections in one call
 
-For a symptom, try `--direct`. Use terms from the code or put a diagnostic in quotes. The local search uses no translation or model calls. It returns up to two candidate excerpts within 2,800 characters by default. The heading gives the declaration range. Only the numbered lines are shown. If the match looks wrong, look under `Other candidates` for up to three more files. For example, for `src/upload.py:42` read nearby lines with `pmap source src/upload.py --lines 32-52`. A hint takes no space away from code. Drop `--direct` for ordinary task navigation. Use either `--direct` or `--with-source`.
+For a symptom, try `--direct`. Use terms from the code or put a diagnostic in quotes. The local search uses no translation or model calls. It returns up to two candidate excerpts within 2,800 characters by default. The heading gives the declaration range and can identify the class that owns a method. Only the numbered lines are shown.
+
+When two classes have a method with the same name, include the class in the report. Include named arguments such as `retries=0` to bring conditions that use them into view. In a long definition, `match L42` identifies the line used to center the excerpt. The actual change may belong elsewhere. If the class inherits behavior from a local base, a second excerpt marked `[base]` can show that class. Two close matches may share the same budget.
+
+If the match looks wrong, look under `Other candidates` for up to three more files. For example, for `src/upload.py:42` read nearby lines with `pmap source src/upload.py --lines 32-52`. Drop `--direct` for ordinary task navigation. Use either `--direct` or `--with-source`.
 
 If you already know the function name, `--with-source` can include the code in the first answer. Up to three unambiguous definitions must fit in full alongside the locations. The default total limit is 4,000 characters.
 
