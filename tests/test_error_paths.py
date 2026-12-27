@@ -149,6 +149,30 @@ def other(text):
 """})
         self.assertNotIn("def other", self.direct('parse_input() raises BadEntry with "missing"'))
 
+    def test_nested_function_shadowing_decorated_owner_is_not_a_call(self):
+        self.scan({"entry.py": """class Parser:
+    @classmethod
+    def parse(cls, text):
+        def parse():
+            raise ValueError('unused')
+        return text
+"""})
+        self.assertNotIn("Possible error site", self.direct("Parser.parse() raises ValueError"))
+
+    def test_multiline_constructor_uses_operand_location_and_shows_raise_line(self):
+        self.scan({"entry.py": """class BadEntry(Exception):
+    pass
+class Parser:
+    @classmethod
+    def parse(cls, text):
+        raise (
+            BadEntry('missing')
+        )
+"""})
+        out = self.direct('BadEntry is raised with "missing"')
+        self.assertIn("parse L6", out)
+        self.assertIn("7              BadEntry('missing')", out)
+
     def test_distinguish_neighbor_from_the_raise(self):
         self.scan({"prices.py": """class BadEntry(Exception):
     pass

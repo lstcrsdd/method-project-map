@@ -9,6 +9,7 @@ import re
 from typing import NamedTuple
 
 from pmap.models import ActualNode
+from pmap.parser.python_ast import _node_start_line
 from pmap.twins_harvest import is_test_path
 
 _MAX_CALLS = 3
@@ -41,7 +42,7 @@ def _python_sites(lines):
         elif owner and isinstance(node, ast.Raise) and node.exc:
             expr = node.exc.func if isinstance(node.exc, ast.Call) else node.exc
             name = getattr(expr, "id", "") or getattr(expr, "attr", "")
-            yield owner.name, owner.lineno, node.lineno, node.end_lineno, name
+            yield owner.name, _node_start_line(owner), node.lineno, node.end_lineno, name, node.exc.lineno
         pending.extend((child, owner) for child in ast.iter_child_nodes(node))
 
 
@@ -118,13 +119,17 @@ def find_error_path(nodes, edges, names, task, read, words):
         lines = read(path)
         if not lines:
             continue
-        for owner, start, line, end, error in _sites(path, lines):
+        for owner, start, line, end, error, operand in _sites(path, lines):
             for node in group.get(owner, ()):
                 loc = node.location
                 if not 1 <= loc.line_start <= start <= line <= end <= loc.line_end <= len(lines):
                     continue
+                # The Python map includes decorators and omits nested functions.
+                # A nested definition may have the same name as its outer owner.
+                if path.endswith(".py") and loc.line_start != start:
+                    continue
                 calls = routes[node.id]
-                use = (line, error) in constructors[node.id]
+                use = (operand, error) in constructors[node.id]
                 if calls is None and not use:
                     continue
                 if errors and error not in errors and not use:

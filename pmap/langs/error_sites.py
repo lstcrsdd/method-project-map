@@ -38,7 +38,7 @@ def _operand(node):
 
 
 def throw_sites(path: str, lines: list[str]):
-    """Yield owner, owner line, throw start/end lines and lexical error name, all lines one-based."""
+    """Yield owner, owner line, throw span, error name and operand line. Lines are one-based."""
     grammar = GRAMMAR_BY_EXT.get(Path(path).suffix)
     if not grammar or not any("throw" in line for line in lines):
         return
@@ -65,7 +65,8 @@ def throw_sites(path: str, lines: list[str]):
                 continue
             while value is not None and value.type == "parenthesized_expression":
                 value = _operand(value)
+            operand_line = line_of(value) if value is not None else line_of(node)
             if value is not None and value.type in ("new_expression", "call_expression"):
                 field = "constructor" if value.type == "new_expression" else "function"
                 value = value.child_by_field_name(field)
-            yield owner, line_of(fn), line_of(node), end_line_of(node), _simple_name(value, src)
+            yield owner, line_of(fn), line_of(node), end_line_of(node), _simple_name(value, src), operand_line

@@ -38,9 +38,9 @@ class TestThrowSites(unittest.TestCase):
             "}",
         ]
         self.assertEqual(list(throw_sites("a.mjs", lines)), [
-            ("validate", 2, 5, 7, "TypeError"),
-            ("validate", 2, 8, 8, "RangeError"),
-            ("validate", 2, 9, 9, ""),
+            ("validate", 2, 5, 7, "TypeError", 5),
+            ("validate", 2, 8, 8, "RangeError", 8),
+            ("validate", 2, 9, 9, "", 9),
         ])
 
     @unittest.skipUnless(available("javascript"), "needs JavaScript grammar")
@@ -55,7 +55,7 @@ class TestThrowSites(unittest.TestCase):
             "};",
             "items.map(function namedCallback() { throw new Error() });",
         ]
-        self.assertEqual(list(throw_sites("a.cjs", lines)), [("load", 1, 6, 6, "failure")])
+        self.assertEqual(list(throw_sites("a.cjs", lines)), [("load", 1, 6, 6, "failure", 6)])
 
     @unittest.skipUnless(available("javascript"), "needs JavaScript grammar")
     def test_illegal_newline_after_throw(self):
@@ -87,9 +87,9 @@ class TestThrowSites(unittest.TestCase):
             "}",
         ]
         self.assertEqual(list(throw_sites("a.ts", lines)), [
-            ("decode", 1, 1, 1, "Malformed"),
-            ("send", 3, 3, 3, "TypeError"),
-            ("read", 4, 4, 4, "RangeError"),
+            ("decode", 1, 1, 1, "Malformed", 1),
+            ("send", 3, 3, 3, "TypeError", 3),
+            ("read", 4, 4, 4, "RangeError", 4),
         ])
 
     @unittest.skipUnless(available("typescript"), "needs TSX grammar")
@@ -100,4 +100,4 @@ class TestThrowSites(unittest.TestCase):
             "  return <button onClick={() => { throw new Error('later') }} />",
             "}",
         ]
-        self.assertEqual(list(throw_sites("a.tsx", lines)), [("View", 1, 2, 2, "Error")])
+        self.assertEqual(list(throw_sites("a.tsx", lines)), [("View", 1, 2, 2, "Error", 2)])
