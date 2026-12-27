@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0
+
+- Search mapped implementations by symptom or quoted diagnostic with `pmap context . --task TEXT --direct` or MCP `pmap_overview` with `direct: true`. Return numbered excerpts around strong matches, including local bindings and module-level code. Existing context modes and startup hooks keep their defaults.
+- [Measure the first response](bench/reports/direct-pilot.md) on six new upstream fixes. Count verified patches, agent calls, shell commands and tokens separately. Check exactly which changed regions appeared in the initial response.
+
 ## 0.20.0
 
 - Read up to 16 mapped symbols or file ranges together with `pmap bundle` or MCP `pmap_bundle`. Adjacent and overlapping sections share one character budget. Add `--with-source` to task context or `with_source` to MCP `pmap_overview` to include short matching definitions.
