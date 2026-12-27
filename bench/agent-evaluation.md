@@ -311,3 +311,56 @@ rows = [dict(task=c["task"], **historical(Path(sys.argv[1]), c)["direct"]) for c
 print(json.dumps(rows, indent=2))
 PY
 ```
+
+## Reproducing the error path comparison
+
+Read the [frozen protocol](error-path-protocol.md), [task manifest](error_path_tasks.json), [results](reports/error-paths.md) and [coverage by location](reports/error-paths-replay.json). Recompute the task-paired intervals from all 108 sanitized rows offline.
+
+```sh
+python3 -m bench.holdout_metrics bench/reports/error-paths.json --error-paths
+```
+
+For fresh attempts use the isolation and Python environment from the [independent comparison](#reproducing-the-independent-comparison) plus MarkupSafe 3.0.4. This sample needs no Node dependencies. Set `clones` to an absolute directory containing Git checkouts of `attrs`, `click`, `jinja`, `marshmallow`, `packaging` and `structlog`, with the named commits and their first parents. Use a fresh `out` outside the repository. Set `previous` and `current` to absolute paths to separate installations of [0.23](https://github.com/lstcrsdd/method-project-map/tree/2c4a7f40056a1385499b44ab92b0aea26fe81873) and the [frozen error search](https://github.com/lstcrsdd/method-project-map/tree/0a2442a9ec3cb9e856a9adec12103c99945ffc95). Run the harness from this checkout. The replay counts changes in unmapped Python stubs in the file and region totals.
+
+```sh
+set -e
+python3 -m bench.holdout controls "$out/controls" --error-paths --clones "$clones"
+python3 -m bench.holdout stage "$out/run" --error-paths --clones "$clones" \
+    --previous "$previous" --current "$current" --jobs 3
+python3 -m bench.localization_replay "$out/run" "$clones" --error-paths > "$out/replay.json"
+```
+
+Review the control runs and staged prompts. The next block **launches 108 Codex sessions**. It sends task prompts and the code read by the agents to the configured service. Keep the temporary snapshots until grading and the optional stub check finish.
+
+```sh
+python3 -m bench.holdout launch "$out/run" --error-paths --jobs 3
+python3 -m bench.holdout grade "$out/run" --error-paths --clones "$clones" --jobs 2 > "$out/attempts.json"
+python3 -m bench.holdout_metrics "$out/attempts.json" --error-paths
+```
+
+The following secondary check inspects the specific public declaration added upstream in attrs. Run it on the local attempts, then rescore the copy. This checks one class and its base, without a full type checker.
+
+```sh
+python3 - "$out" <<'PY'
+import ast
+import json
+from pathlib import Path
+import sys
+
+out = Path(sys.argv[1])
+rows = json.loads((out / "attempts.json").read_text())
+for row in rows:
+    if row["task"] != "illegal-field-name":
+        continue
+    slot = out / "run" / f"illegal-field-name-{row['repeat']}-{row['mode']}"
+    folder = Path(json.loads((slot / "job.json").read_text())["folder"])
+    stub = ast.parse((folder / "src/attr/exceptions.pyi").read_text())
+    ok = any(isinstance(c, ast.ClassDef) and c.name == "IllegalFieldNameError"
+             and any(isinstance(b, ast.Name) and b.id == "ValueError" for b in c.bases)
+             for c in stub.body)
+    row["success"] = row["success"] and ok
+    print(slot.name, ok)
+(out / "with-stubs.json").write_text(json.dumps(rows))
+PY
+python3 -m bench.holdout_metrics "$out/with-stubs.json" --error-paths
+```

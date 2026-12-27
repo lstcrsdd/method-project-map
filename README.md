@@ -299,11 +299,13 @@ git diff | pmap context . --task -
 
 In MCP, pass `{"task":"Cart.total"}` to `pmap_overview`. A match gives paths, line ranges and IDs for `pmap show` or `pmap source`. With a single match you may also see tests and callers. Check the module or class for `[name only]` matches. A symptom without a recognizable name gets a short overview. Task context defaults to 2,000 characters. Omit the task to keep the usual overview.
 
-If you know only the symptom, use words from the source or a quoted error message. Direct search returns up to two numbered excerpts. Include a class name or a failing argument like `retries=0` to help locate a method or branch. In long definitions, `match L42` points to the line that guided the excerpt. If other files also match, look under `Other candidates` for up to three more paths with line numbers. Check the match before editing. In MCP pass `direct: true` alongside `task` in `pmap_overview`.
+If you know only the symptom, use words from the source or a quoted error message. Direct search shows numbered excerpts. Include a class name or a failing argument like `retries=0` to help locate a method or branch. In long definitions, `match L42` points to the line that guided the excerpt. If other files also match, look under `Other candidates` for up to three more paths with line numbers. Check the match before editing. In MCP pass `direct: true` alongside `task` in `pmap_overview`.
 
 ```sh
-pmap context examples/toy_project --task '"Invalid order parameters"' --direct
+pmap context examples/toy_project --task 'handle_create_order() raises ValueError "Invalid order parameters"' --direct
 ```
+
+Here the call on line 18 in `app/ui/cli.py` leads to `OrderService.create_order`. The excerpt shows the guard on line 25 and the `raise` on line 26. For Python, JavaScript and TypeScript, `Possible error site` can follow up to three resolved calls. Confirm the path with a failing test or traceback before editing.
 
 ### Keep test output and repeated reads short
 
@@ -328,18 +330,18 @@ In MCP, use `pmap_overview` with `with_source: true` and `pmap_bundle` with a `r
 
 ### Benchmark
 
-In the [method and line comparison](bench/reports/localization.md), Codex completed 108 attempts on 12 new upstream tasks across six repositories. The first map response showed a changed region on **5/12 tasks**, up from 4/12. Both versions named a changed file on 10/12.
+In the [error path comparison](bench/reports/error-paths.md), Codex made 108 attempts on 12 new Python tasks across six repositories. The initial excerpt showed the actual exception origin on **3 of 9** tasks with an identifiable origin, up from 2. Two of three explicit hints were correct. Both versions showed at least one changed region on 2 of 12 tasks.
 
-| Measure | Ordinary search | Direct 0.22 | Direct 0.23 |
+| Measure | Ordinary search | Direct 0.23 | Direct 0.24 |
 | --- | ---: | ---: | ---: |
 | Passed runtime checks | 36/36 | 36/36 | 36/36 |
-| Uncached input per verified fix | 22,073 | 19,363 | 19,515 |
-| Agent tool calls | 186 | 210 | 194 |
-| Shell commands | 179 | 295 | 284 |
+| Uncached input per verified fix | 20,783 | 19,439 | 19,463 |
+| Agent tool calls | 193 | 187 | 194 |
+| Shell commands | 180 | 231 | 243 |
 
-Direct 0.23 used **11.6% less uncached input per runtime-verified change** than ordinary search (paired 95% interval, 8.3–14.6% less). This includes compact test output. The new ranking gave no clear extra savings over 0.22. A separate TypeScript check found a declaration mismatch on one task across all three workflows. Adding it leaves 33/36 successes per arm and the same relative savings. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open.
+Direct 0.24 used **6.4% less uncached input per runtime-verified fix** than ordinary search (paired 95% interval, 3.0–9.4% less). That includes compact test output. The new call search showed no additional savings over 0.23. A separate public type declaration check in attrs left 36, 34 and 33 successful attempts respectively. With that check, 0.24 used 2.2% more input per success than search. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open.
 
-Earlier trials cover [alternative paths on 20 tasks](bench/reports/holdout.md), [direct search](bench/reports/direct-pilot.md), [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md).
+Earlier trials cover [methods and lines](bench/reports/localization.md), [alternative paths on 20 tasks](bench/reports/holdout.md), [direct search](bench/reports/direct-pilot.md), [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md).
 
 ## With mDm
 

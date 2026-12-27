@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 
 from pmap.adaptive import _matches, _references, format_task_context
+from pmap.error_paths import find_error_path
 from pmap.models import ActualNode
 from pmap.query import source_lines
 from pmap.twins_harvest import is_test_path
@@ -113,16 +114,42 @@ def _candidates(lines, group, query, quoted, explicit, target):
         yield _Hit(node, lines, found, code.intersection(found), names, reason, target or literal)
 
 
-def _search(nodes, task, root, edges=()):
+class _Sources:
+    """Share the same file and byte limits across search and call traversal."""
+
+    def __init__(self, root):
+        self.root = root
+        self.remaining = 12 * 1024 * 1024
+        self.cache = {}
+        self.partial = False
+
+    def read(self, path):
+        if path not in self.cache:
+            self.cache[path] = None
+            try:
+                file = (self.root / path).resolve()
+                if self.root in file.parents and file.is_file():
+                    size = file.stat().st_size
+                    if size <= min(self.remaining, 1024 * 1024):
+                        self.remaining -= size
+                        self.cache[path] = source_lines(file.read_text(encoding="utf-8"))
+            except (ValueError, OSError, RuntimeError):
+                pass
+            if self.cache[path] is None:
+                self.partial = True
+        return self.cache[path]
+
+
+def _search(nodes, task, sources, edges=()):
     """Match only mapped local files. Count a term once per declaration for ranking."""
     matches = _matches(nodes, task)
     paths, _ = _references(task, {n.location.path for n in nodes.values()})
     explicit = {n.id: why for n, why in matches if why != "name only" and
                 (n.kind != "module" or paths.get(n.location.path) is not None)}
     if matches and not explicit and not paths:
-        return [], {}, False  # Preserve the existing qualifier mismatch warning.
+        return [], {}, None  # Preserve the existing qualifier mismatch warning.
     if not explicit and (task.strip().removeprefix("./") in paths or task.strip() in nodes):
-        return [], {}, False
+        return [], {}, None
     query = set(_words(task))
     # A symptom can name a subclass that only inherits behaviour. Keep
     # single-name lookups exact, and do not read any additional files.
@@ -148,28 +175,19 @@ def _search(nodes, task, root, edges=()):
 
     hits = []
     counts = Counter()
-    remaining = 12 * 1024 * 1024
-    partial = False
     for path, group in sorted(by_file.items()):
-        try:
-            file = (root / path).resolve()
-            if root not in file.parents or not file.is_file():
-                partial = True
-                continue
-            size = file.stat().st_size
-            if size > min(remaining, 1024 * 1024):
-                partial = True
-                continue
-            remaining -= size
-            lines = source_lines(file.read_text(encoding="utf-8"))
-        except (ValueError, OSError, RuntimeError):
-            partial = True
+        lines = sources.read(path)
+        if not lines:
             continue
         for hit in _candidates(lines, group, query, quoted, explicit, paths.get(path)):
             counts.update(hit.names.union(*hit.terms.values()))
             hits.append(hit)
     weights = {w: 1 + log((len(hits) + 1) / (n + 1)) for w, n in counts.items()}
-    return hits, weights, partial
+    names = {hit.node.id for hit in hits if hit.reason == "name"}
+    trace = None
+    if names and not paths and len(task.split()) > 1:
+        trace = find_error_path(nodes, edges, names, task, sources.read, _words)
+    return hits, weights, trace
 
 
 def _rank(hit, weights, keywords=()):
@@ -335,6 +353,67 @@ def _pair(primary, second, room):
     return text, ""
 
 
+def _related(trace, lines, nodes, edges, task):
+    """A requested new error may belong in a helper beside an existing raise."""
+    nearby = {e.to_id: e.location.line for e in edges
+              if e.from_id == trace.owner.id and e.kind == "calls" and e.confidence == "resolved"
+              and not e.type_only and e.location and e.location.path == trace.owner.location.path
+              and abs(e.location.line - trace.line) <= 8}
+    group = [n for n in nodes.values() if n.kind in ("function", "method") and n.id != trace.owner.id
+             and n.location.path == trace.owner.location.path]
+    query = set(_words(task)).difference(_words(trace.error))
+    choices = []
+    for hit in _candidates(lines, group, query, [], {}, None):
+        loc = hit.node.location
+        if loc.line_start <= trace.line <= loc.line_end or len(hit.names.union(*hit.terms.values())) < 3:
+            continue
+        call = nearby.get(hit.node.id)
+        if not call and not any(trace.error in line for line in lines[loc.line_start - 1:loc.line_end]):
+            continue
+        score = _rank(hit, dict.fromkeys(query, 1))
+        hit.reason = f"nearby call L{call}" if call else f"mentions {trace.error}"
+        choices.append(((bool(call), score), hit))
+    if choices:
+        return max(choices, key=lambda pair: pair[0])[1]
+
+
+def _trace_excerpt(trace, sources, ranked, room, nodes, edges, task):
+    """Show the branch and keep a separate named entry point when there is room."""
+    location = trace.owner.location
+    steps = [f"{node.name} ({node.location.path}:{line})" for node, line in trace.calls]
+    steps.append(f"{trace.owner.name} L{trace.line}")
+    path = "Possible error site: " + " -> ".join(steps) + "\n"
+    site = _Hit(trace.owner, sources.read(location.path), {}, set(), set(),
+                trace.error or "error", trace.line)
+    refs = []
+    for _, hit in ranked:
+        loc = hit.node.location
+        if loc.path == location.path and loc.line_start <= trace.line <= loc.line_end:
+            continue
+        if hit.reason in ("name", "base"):
+            refs.append(hit)
+    room -= len(path)
+    if room < 400:
+        return ""
+    related = _related(trace, site.lines, nodes, edges, task) if trace.reverse and room >= 1600 else None
+    site_room = room * 2 // 3 if refs else room
+    if related:
+        site_room = room // 3
+    text = _excerpt(site, site_room)
+    if not text:
+        return ""
+    shown = {location.path}
+    for hit in refs[:2]:
+        left = room - len(text)
+        reference = _excerpt(hit, min(500, left) if related else left)
+        if reference:
+            shown.add(hit.node.location.path)
+            text += reference
+    if related:
+        text += _excerpt(related, room - len(text))
+    return path + text + _alternatives(ranked, shown, room - len(text))
+
+
 def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, design=None) -> str:
     """Return candidate code or fall back to ordinary task navigation when evidence is weak."""
     if not isinstance(task, str) or not task.strip() or type(max_chars) is not int or max_chars < 1:
@@ -342,7 +421,8 @@ def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, 
     nodes = {n.id: n for n in actual.nodes if not n.external and n.location}
     if not re.search(r"^(?:\+\+\+|---) ", task, re.M):
         query = task[:8000]
-        hits, weights, partial = _search(nodes, query, Path(root).resolve(), actual.edges)
+        sources = _Sources(Path(root).resolve())
+        hits, weights, trace = _search(nodes, query, sources, actual.edges)
         arguments = re.findall(r"\b([A-Za-z_]\w*)\s*=(?![=>])", query)
         keywords = {word for arg in arguments for word in _words(arg)}
         lexical = [(_rank(hit, weights, keywords), hit) for hit in sorted(hits, key=lambda h: h.node.id)]
@@ -351,7 +431,7 @@ def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, 
             ranked = _ranked(lexical, weights, actual.edges, query, keywords)
             title = "Candidate code (verify). "
             warning = ""
-            if partial or actual.errors or any(not v.get("mapped") for v in actual.languages.values()):
+            if sources.partial or actual.errors or any(not v.get("mapped") for v in actual.languages.values()):
                 warning = "Incomplete search.\n"
             header = title + "Ranges mark definitions. Numbered lines may be excerpts.\n" + warning
             primary = ranked[0][1]
@@ -359,6 +439,10 @@ def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, 
             shown = {primary.node.location.path}
             short = title + "Excerpts.\n" + warning
             room = max_chars - len(header)
+            if trace:
+                traced = _trace_excerpt(trace, sources, ranked, room, nodes, actual.edges, query)
+                if traced:
+                    return header + traced
             if second:
                 # Keep the lexical file shortlist independent of the method
                 # ranking. Reserve space only when sharing a large budget.

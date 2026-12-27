@@ -9,12 +9,13 @@ from pathlib import Path
 import threading
 
 from .grade_pilot import grade
-from .holdout_metrics import LOCALIZATION_MODES, MODES
+from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES, MODES, add_trial_modes
 from .pilot_agent import launch, stage
 from .real_fixes import controls
 
 CASES = json.loads(Path(__file__).with_name("holdout_tasks.json").read_text(encoding="utf-8"))
 LOCALIZATION_TASKS = Path(__file__).with_name("localization_tasks.json")
+ERROR_PATH_TASKS = Path(__file__).with_name("error_path_tasks.json")
 SEPARATOR = "\n\nProject Map overview\n"
 
 
@@ -88,8 +89,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("controls", "stage", "launch", "grade"))
     parser.add_argument("output", type=Path)
-    parser.add_argument("--localization", action="store_true",
-                        help="Use localization tasks with alternatives as the previous CLI")
+    add_trial_modes(parser)
     parser.add_argument("--clones", type=Path, default=Path("../external"))
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--current", type=Path)
@@ -97,10 +97,9 @@ def main():
     parser.add_argument("--start", type=int, default=0, help="First triple, zero-based")
     parser.add_argument("--stop", type=int, help="Exclusive upper bound for triples")
     args = parser.parse_args()
-    cases, modes = CASES, MODES
-    if args.localization:
-        cases = json.loads(LOCALIZATION_TASKS.read_text(encoding="utf-8"))
-        modes = LOCALIZATION_MODES
+    modes = args.modes
+    manifest = {LOCALIZATION_MODES: LOCALIZATION_TASKS, ERROR_PATH_MODES: ERROR_PATH_TASKS}.get(modes)
+    cases = json.loads(manifest.read_text(encoding="utf-8")) if manifest else CASES
     args.output.mkdir(parents=True, exist_ok=True)
     if args.action == "controls":
         controls(args.clones, args.output, cases)
