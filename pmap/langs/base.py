@@ -72,6 +72,7 @@ class Decl:
     declaration_only: bool = False  # C/C++: declared here (a header), defined elsewhere
     variants: List[str] = field(default_factory=list)  # enum cases: `Kind::A(..)` / `.a` make a value of the enum
     node_id: str = ""  # filled in by the resolver
+    module_state: Dict[str, str] = field(default_factory=dict)  # JS/TS lexical access hints
 
     def qualified_parts(self) -> List[str]:
         parts, d = [], self
@@ -104,6 +105,7 @@ class Call:
     chain: List[str]  # callee as a dotted chain: ["tax", "compute"], ["this", "repo", "save"], ["Invoice"]
     new: bool = False  # `new X()`, Go composite literal `X{}`, JSX `<X />`
     receiver_type: Optional[str] = None  # a block-local binding, specific to this call
+    deferred: bool = False  # call inside an object literal method, not the enclosing function itself
 
 
 @dataclass
@@ -120,6 +122,8 @@ class FileFacts:
     local_exports: List[Tuple[str, str]] = field(default_factory=list)  # JS/TS `export { local as exported }`
     default_name: Optional[str] = None  # JS/TS `export default someName`
     syntax_errors: int = 0
+    symbol_keys: set[str] = field(default_factory=set)  # exported JS Symbol constants
+    symbol_hooks: List[Tuple[Decl, str, int, str]] = field(default_factory=list)  # owner, key, line, operation
 
 
 # ------------------------------------------------------------------ helpers

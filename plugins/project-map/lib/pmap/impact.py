@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict, deque
 from pathlib import Path
 
+from pmap.effects import effect_hints
 from pmap.git_snapshot import changes, revision_map
 from pmap.hybrid import apply_selection, dependency_edges, prioritize
 from pmap.langs.bridges import describe as describe_bridge
@@ -134,6 +135,7 @@ def _symbol_changes(actual: ActualMap, root: Path, commit: str, changed: list[st
     ids, outside = touched(actual, after)
     ids.update(n.id for n in actual.nodes if n.kind != "module" and locations.get(n.id) in whole)
     previous = None
+    prior: set[str] = set()
     old_ids: set[str] = set()
     error = None
     if before or removed:
@@ -177,7 +179,13 @@ def _symbol_changes(actual: ActualMap, root: Path, commit: str, changed: list[st
             prior_reasons = prioritize(previous, old_broad, old, outside | set(removed), current)
             _historical(broad, current, commit, old_broad, removed)
     if hybrid:
-        apply_selection(broad, report, reasons, prior_reasons)
+        edited = {p for p in changed if is_test_path(p)}
+        effects = effect_hints(actual, ids, edited, depth)
+        if previous is not None:
+            for path, hint in effect_hints(previous, prior | old_ids, edited, depth).items():
+                if path in current:
+                    effects.setdefault(path, dict(hint, commit=commit))
+        apply_selection(broad, report, reasons, prior_reasons, effects=effects)
         broad["outside_symbols"] = sorted(outside)
         return broad
     report["outside_symbols"] = sorted(outside)
@@ -205,7 +213,8 @@ def review(actual: ActualMap, root: Path, paths: list[str] | None = None,
             if not hybrid:
                 return focused
             broad = impact(actual, files, depth)
-            apply_selection(broad, focused, prioritize(actual, broad, focused, set()))
+            apply_selection(broad, focused, prioritize(actual, broad, focused, set()),
+                            effects=effect_hints(actual, ids, set(), depth))
             return broad
         return impact(actual, paths, depth)
 
@@ -227,6 +236,8 @@ def review(actual: ActualMap, root: Path, paths: list[str] | None = None,
 
 def coverage_warnings(report: dict, limit: int = 30, include_additional: bool = False) -> list[str]:
     warnings = []
+    if report.get("effect_evidence"):
+        warnings.append("Possible shared state or deferred calls. Check test order and isolation.")
     if report.get("next_test_depth"):
         warnings.append(f"Test dependencies exist one step further. Try --depth {report['next_test_depth']}.")
     if report.get("additional_tests") and not include_additional:

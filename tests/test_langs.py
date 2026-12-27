@@ -58,6 +58,8 @@ class TestTypeScript(LangCase):
         self.assertEqual(node.docstring_summary, "Creates invoices for orders.")
 
     def test_imports_through_alias_barrel_and_types(self) -> None:
+        state = {n.name: n.module_state for n in self.map.nodes if n.module_state and n.location.path == "src/core/log.ts"}
+        self.assertEqual(state, {"log": {"lastMessage": "write"}, "latestMessage": {"lastMessage": "read"}})
         mod = "mod:src/billing/invoice.ts"
         self.assertEdge(mod, "mod:src/core/index.ts", "resolved", "imports")  # "@core/index" via tsconfig paths
         self.assertEqual(self.edge(mod, "mod:src/core/index.ts", "imports").import_bindings,

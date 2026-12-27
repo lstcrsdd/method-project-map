@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0
+
+- Suggest JS and TS tests through shared module variables, object methods and callbacks keyed by an exported Symbol. At depth two or higher, hybrid JSON reports explain these with `state_hint`, `callback_hint` and `effect_evidence`. Check test order and isolation when investigating shared state.
+- Use the containing directory for JS and TS `index` name matches. Keep the wider list with `--include-additional`.
+- Add optional PMF `module_state` metadata. Rescan to populate it. Deferred calls and Symbol dispatch are inferred and never establish a resolved call.
+- [Replay 35 new changes](bench/reports/impact-state.md) in Valibot and Nano Stores. Priority fell from 423 suggestions to 313, reaching 74 of 74 failures, up from 72. On the earlier 30 TypeScript changes, both order-dependent Valibot failures returned to priority.
+
 ## 0.16.0
 
 - Rank tests behind two star re-exports using named imports and resolved calls. Keep ambiguous paths and ordinary runtime imports in priority. Preserve the wider list with `--include-additional`.
