@@ -82,8 +82,48 @@ def _capture(stream, *, logged=False) -> str:
     return (first + marker + last).decode("utf-8", errors="replace")
 
 
-def run_tests(command: list[str], max_chars: int = 2000, *, log: str | None = None) -> int:
-    """Forward arguments without a shell. Return a shell-compatible exit code."""
+def _git_diff(option: str) -> tuple[int, str]:
+    """Review tracked changes against HEAD, including staged edits."""
+    args = ["git", "--no-pager", "-c", "core.hooksPath=" + os.devnull, "-c", "core.fsmonitor=false",
+            "diff", "--no-ext-diff", "--no-textconv", "--no-color", option, "HEAD", "--"]
+    try:
+        with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
+            text = _capture(proc.stdout)
+            status = proc.wait()
+    except OSError as exc:
+        return (127 if isinstance(exc, FileNotFoundError) else 126), f"git: {exc}\n"
+    return (status if status >= 0 else 128 - status), text
+
+
+def _clip(text: str, budget: int) -> str:
+    if len(text) <= budget:
+        return text
+    marker = "\n… diff truncated\n"
+    return text[:max(0, budget - len(marker))] + marker[:budget]
+
+
+def _review(text: str, status: int, limit: int, logged: bool) -> tuple[int, str]:
+    check, diagnostics = _git_diff("--check")
+    diff, patch = _git_diff("--unified=0")
+    if diff and patch == diagnostics:
+        patch = ""  # e.g. both commands failed outside a Git repository
+    result = (status if status >= 0 else 128 - status) or check or diff
+    header = f"tests {status} | git diff --check {check} | git diff {diff}\n"
+    room = limit - len(header)
+    if room <= 0:
+        return result, header[:limit]
+    # Reserve room for Git even on failures. Short test summaries leave more
+    # space for the patch. The header already contains the test status.
+    budget = room - min(room * 2 // 5, len(diagnostics) + len(patch))
+    tests = compact_output(text, status, budget, logged=logged).partition("\n")[2]
+    room -= len(tests)
+    issues = _clip(diagnostics, room - min(room // 2, len(patch)))
+    return result, header + tests + issues + _clip(patch, room - len(issues))
+
+
+def run_tests(command: list[str], max_chars: int = 2000, *, log: str | None = None,
+              review: bool = False) -> int:
+    """Forward arguments without a shell. A failing command takes precedence over Git."""
     _validate(max_chars)
     if not command:
         raise ValueError("a test command is required")
@@ -111,5 +151,9 @@ def run_tests(command: list[str], max_chars: int = 2000, *, log: str | None = No
     finally:
         if output is not None:
             output.close()
+    if review:
+        result, report = _review(text, status, max_chars, logged=log is not None)
+        print(report, end="")
+        return result
     print(compact_output(text, status, max_chars, logged=log is not None), end="")
     return status if status >= 0 else 128 - status

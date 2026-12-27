@@ -1,8 +1,9 @@
-"""Small, deterministic starting context for a task. No source reads or model calls."""
+"""Small deterministic task context, with optional local source for exact matches."""
 
 from __future__ import annotations
 
 from collections import defaultdict
+from pathlib import Path
 import re
 
 from pmap.mermaid import format_agent_context
@@ -110,7 +111,7 @@ def _focus(actual: ActualMap, matches, nodes):
 
 
 def format_task_context(actual: ActualMap, task: str, max_chars: int = 2000,
-                        design: DesignMap | None = None) -> str:
+                        design: DesignMap | None = None, *, source_root: Path | None = None) -> str:
     """Return bounded matches or the budgeted repository overview for a symptom."""
     if not isinstance(task, str) or not task.strip():
         raise ValueError("task must be a non-empty string")
@@ -119,6 +120,8 @@ def format_task_context(actual: ActualMap, task: str, max_chars: int = 2000,
     nodes = {n.id: n for n in actual.nodes if not n.external and n.location}
     matches = _matches(nodes, task)
     if not matches:
+        if source_root is not None:
+            max_chars = min(max_chars, 2000)
         overview = format_agent_context(actual, design=design, max_chars=max_chars)
         if len(overview) <= max_chars:
             return overview
@@ -130,4 +133,17 @@ def format_task_context(actual: ActualMap, task: str, max_chars: int = 2000,
                 return line[:max_chars - 1] + "…"
             break
         result += line + "\n"
+    if source_root is not None and len(matches) <= 3 and len(result) < max_chars:
+        # Don't inline ambiguous bindings or entire modules on a path mention.
+        names = {node.name for node, _ in matches}
+        if len(names) == len(matches) and all(reason != "name only" and node.kind != "module"
+                                              for node, reason in matches):
+            from pmap.bundle import bundle_sources
+
+            try:
+                body = bundle_sources(actual, source_root, [n.id for n, _ in matches],
+                                      max_chars=max_chars - len(result), require_complete=True)
+            except (OSError, ValueError):
+                return result
+            result += body
     return result

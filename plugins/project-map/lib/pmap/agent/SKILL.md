@@ -8,11 +8,11 @@ license: MIT
 
 `pmap` reads the code statically and answers "where is it and what touches it" without reading whole files — also across languages: from a Dart `invokeMethod('connect')` to the Swift, Kotlin and C++ branches that handle it, from Swift or C++ to the Rust function behind a C symbol. Python is built in; TypeScript/JavaScript, Go, Java, Kotlin, C#, Swift, Dart, Rust and C/C++ need the optional grammars (`{{PMAP}} langs` shows what is installed, `{{PMAP}} langs install` adds them).
 
-Command: `{{PMAP}}` (run from the repository root; `--repo <dir>` elsewhere). The same operations exist as MCP tools `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_impact`, `pmap_check` when the MCP server is connected.
+Run `{{PMAP}}` from the repository root or pass `--repo <dir>` for source queries elsewhere. The MCP server offers `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_bundle`, `pmap_impact` and `pmap_check`. Test execution is CLI only.
 
 ## When starting a task
 
-1. Reuse an overview already in context. For a known task, try `{{PMAP}} context . --task 'Cart.total'` or pass `task` to `pmap_overview`. Use a short description, identifier or path. Verify `[name only]` matches. With no match you get a small overview (2,000 characters by default). For broader orientation use `{{PMAP}} context . --max-chars 8000`. After edits inspect the changed nodes and their callers before requesting another overview.
+1. Reuse an overview already in context. For a known task, try `{{PMAP}} context . --task 'Cart.total'` or pass `task` to `pmap_overview`. Use a short description, identifier or path. Add `--with-source` (MCP `with_source: true`) to include short, unambiguous definitions when they fit. Verify `[name only]` matches. With no match you get a small overview. For broader orientation use `{{PMAP}} context . --max-chars 8000`. After edits inspect the changed nodes and their callers before requesting another overview.
 2. Locate instead of grepping blindly: `{{PMAP}} find <name>` (exact names, `Class.method`, or a guessed name — it suggests close matches).
 3. Inspect one node: `{{PMAP}} show <node-id | file path>` — location, signature, members, what it uses and who uses it, with line numbers. Python ids look like `sym:pkg.module:Class.method`; other languages use the file path: `sym:src/billing/invoice.ts:InvoiceService.issue`.
 4. Read only what you need: `{{PMAP}} source <node-id>` prints just that function or class. Open whole files only when the surrounding code matters.
@@ -21,8 +21,10 @@ Use plain text search as well when a symptom names literal strings, config keys 
 
 ## Keep repeated output small
 
+- When you already know several locations, you can group independent reads in one call with `{{PMAP}} bundle src/cart.py:40-68 tests/test_cart.py:10-22` or MCP `pmap_bundle` with a `refs` array. Use focused ranges or symbol IDs within 8,000 characters total. Expand any truncated section you need. A bundle has no session history.
 - When you need locations, try `rg -n -o 'name|other'` and then read the relevant range once. Use `{{PMAP}} source path/to/file.py --lines 40-68 --session TASK_ID` or MCP `pmap_source` with `ref`, `lines` and `session`. Pick a fresh ID for this task and reuse it across reads. Omit the session if earlier output was lost. After edits, start with `git diff -U0` and expand when context matters.
 - For a noisy test command you would already run, use `{{PMAP}} run-tests -- python -m pytest -q` or `{{PMAP}} run-tests -- node --test --test-reporter=spec`. The process exit code is authoritative. Check skipped tests and warnings. For full diagnostics run the command directly or use `--log NEW_FILE` before `--` to keep a private copy. Avoid saving sensitive logs in the repository.
+- To review tracked edits and tests together, use `{{PMAP}} run-tests --review -- python -m pytest -q`. Inspect the test status, Git whitespace check and short diff against HEAD. Check untracked files separately. For edge cases the suite misses, run focused probes with the same interpreter and environment as the suite.
 
 ## Trust rules
 

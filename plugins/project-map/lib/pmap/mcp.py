@@ -37,7 +37,8 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {
             "repo": _REPO,
             "task": {"type": "string", "pattern": r"\S", "description": "Task description, symbol or file path"},
-            "max_chars": {"type": "integer", "description": "Character budget (default 8000, or 2000 with task)"},
+            "with_source": {"type": "boolean", "description": "Include short matched definitions with task (4000 characters by default)"},
+            "max_chars": {"type": "integer", "description": "Character budget (8000 overview, 2000 task, 4000 task with source)"},
         }},
     },
     {
@@ -62,6 +63,15 @@ TOOLS = [
             "context_lines": {"type": "integer", "minimum": 0, "description": "Extra lines before/after (default 0)"},
             "lines": {"type": "string", "description": "Absolute inclusive START-END range within the file"},
             "session": {"type": "string", "description": "Unique task ID. Skip previously returned unchanged lines."},
+        }},
+    },
+    {
+        "name": "pmap_bundle",
+        "description": "Read several local definitions and file ranges in one call. Overlapping ranges merge.",
+        "inputSchema": {"type": "object", "required": ["refs"], "properties": {
+            "refs": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 16,
+                     "description": "Node IDs, qualified names, files or path:START-END"},
+            "repo": _REPO, "max_chars": {"type": "integer", "minimum": 1, "default": 8000},
         }},
     },
     {
@@ -114,6 +124,7 @@ class PmapServer:
             "pmap_find": self.find,
             "pmap_show": self.show,
             "pmap_source": self.source,
+            "pmap_bundle": self.bundle,
             "pmap_impact": self.impact,
             "pmap_check": self.check,
             "pmap_stale": self.stale,
@@ -130,9 +141,12 @@ class PmapServer:
 
     def overview(self, args: Dict[str, Any]) -> str:
         root = self.repo(args)
+        include = args.get("with_source", False)
+        if type(include) is not bool or (include and "task" not in args):
+            raise ValueError("with_source must be a boolean and requires a task when enabled")
         if "task" in args:
             task = args["task"]
-            budget = args.get("max_chars", 2000)
+            budget = args.get("max_chars", 4000 if include else 2000)
             if not isinstance(task, str) or not task.strip():
                 raise ValueError("task must be a non-empty string")
             if type(budget) is not int or budget < 1:
@@ -140,7 +154,8 @@ class PmapServer:
             from pmap.adaptive import format_task_context
 
             actual, design = self.cache.get_with_design(root)
-            return format_task_context(actual, task, max_chars=budget, design=design)
+            return format_task_context(actual, task, max_chars=budget, design=design,
+                                       source_root=root if include else None)
         actual, design = self.cache.get_with_design(root)
         return format_agent_context(actual, design=design, max_chars=int(args.get("max_chars") or 8000))
 
@@ -165,6 +180,12 @@ class PmapServer:
         _actual, node = self._node(args)
         return source_of(node, self.repo(args), context_lines=args.get("context_lines", 0),
                          lines=args.get("lines"), session=args.get("session"))
+
+    def bundle(self, args: Dict[str, Any]) -> str:
+        from pmap.bundle import bundle_sources
+
+        root = self.repo(args)
+        return bundle_sources(self.cache.get(root), root, args["refs"], args.get("max_chars", 8000))
 
     def impact(self, args: Dict[str, Any]) -> str:
         from pmap.impact import format_impact, review

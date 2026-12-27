@@ -122,6 +122,9 @@ def cmd_stale(args: argparse.Namespace) -> int:
 
 def cmd_context(args: argparse.Namespace) -> int:
     task = sys.stdin.read() if args.task == "-" else args.task
+    if args.with_source and task is None:
+        print("pmap context: --with-source requires --task", file=sys.stderr)
+        return 2
     if task is not None:
         if not task.strip():
             print("pmap context: --task needs a non-empty description", file=sys.stderr)
@@ -138,7 +141,8 @@ def cmd_context(args: argparse.Namespace) -> int:
     else:
         from pmap.adaptive import format_task_context
 
-        text = format_task_context(actual, task, max_chars=args.max_chars or 2000, design=design)
+        text = format_task_context(actual, task, max_chars=args.max_chars or (4000 if args.with_source else 2000),
+                                   design=design, source_root=repo_root if args.with_source else None)
     print(text, end="")
     return 0
 
@@ -176,12 +180,24 @@ def cmd_source(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bundle(args: argparse.Namespace) -> int:
+    from pmap.bundle import bundle_sources
+
+    root = Path(args.repo).resolve()
+    try:
+        print(bundle_sources(_load_or_scan_actual(root), root, args.refs, args.max_chars), end="")
+    except (OSError, ValueError) as error:
+        print(f"pmap bundle: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def cmd_run_tests(args: argparse.Namespace) -> int:
     from pmap.test_output import run_tests
 
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     try:
-        return run_tests(command, max_chars=args.max_chars, log=args.log)
+        return run_tests(command, max_chars=args.max_chars, log=args.log, review=args.review)
     except ValueError as error:
         print(f"pmap run-tests: {error}", file=sys.stderr)
         return 2
@@ -390,7 +406,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_context.add_argument("repo", help="Path to the repository root")
     p_context.add_argument("--design", "-d", required=False, help="Optional path to design.yaml or PROJECT.mdm")
     p_context.add_argument("--task", help="Focus on a task, symbol or path. Use - to read text or a diff from stdin")
-    p_context.add_argument("--max-chars", type=int, help="Character budget (default 4000, or 2000 with --task)")
+    p_context.add_argument("--with-source", action="store_true", help="Include short matched definitions with --task")
+    p_context.add_argument("--max-chars", type=int, help="Budget (4000, or 2000 for --task without --with-source)")
     p_context.set_defaults(func=cmd_context)
 
     p_find = subparsers.add_parser("find", help="Find classes, functions and methods by name")
@@ -412,7 +429,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_source.add_argument("--session", help="Task identifier for skipping unchanged lines already shown")
     p_source.set_defaults(func=cmd_source)
 
+    p_bundle = subparsers.add_parser("bundle", help="Read multiple definitions or file ranges together")
+    p_bundle.add_argument("refs", nargs="+", help="Node IDs, qualified names, files or path:START-END")
+    p_bundle.add_argument("--repo", default=".", help="Repository root (default: current directory)")
+    p_bundle.add_argument("--max-chars", type=int, default=8000, help="Combined character budget (default 8000)")
+    p_bundle.set_defaults(func=cmd_bundle)
+
     p_tests = subparsers.add_parser("run-tests", help="Run a test command with compact output and preserve its exit code")
+    p_tests.add_argument("--review", action="store_true", help="Also check whitespace and show a short tracked Git diff")
     p_tests.add_argument("--max-chars", type=int, default=2000, help="Maximum output characters (default 2000)")
     p_tests.add_argument("--log", help="Save full stdout and stderr in a new file without overwriting existing logs")
     p_tests.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")

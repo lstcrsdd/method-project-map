@@ -35,6 +35,8 @@ def verify(langs: bool) -> None:
         toy = ROOT / "examples/toy_project"
         run(cli, "--version")
         run(cli, "context", toy, "--task", "validate_discount")
+        run(cli, "context", toy, "--task", "validate_discount()", "--with-source")
+        run(cli, "bundle", "app/services/order_service.py:8-12", "app/db/repository.py:1-5", "--repo", toy)
         run(cli, "source", "app/services/order_service.py", "--repo", toy, "--lines", "8-12")
         run(cli, "run-tests", "--", python, "-c", "print('test command executed')")
         run(cli, "impact", "app/db/repository.py", "--repo", toy)

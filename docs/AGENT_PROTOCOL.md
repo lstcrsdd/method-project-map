@@ -43,6 +43,8 @@ When a task is available before orientation, try `pmap context . --task 'Cart.to
 
 The task budget defaults to 2,000 characters. Omit the task for the original overview (4,000 in the CLI, 8,000 in MCP). Reuse any overview already supplied. The session hook has no task and keeps its usual behaviour.
 
+To read a short implementation on the first call, add `--with-source` to `--task` or pass `with_source: true` with `task` in MCP. The default total budget becomes 4,000 characters. The map adds source only when it finds up to three unambiguous definitions and all fit in full. A path alone never inlines a module. With no matches the overview still uses at most 2,000 characters.
+
 - Use an exact node ID, a repository-relative path with optional line number, or a code name such as `Cart.total`, `parse_input` or `readFile`. Mark a plain word in a sentence with backticks or parentheses. A unified diff supplies paths from its file headers only.
 - Up to six matches give paths, line ranges, IDs and reasons. A `[name only]` match ignores an unmatched qualifier, so check the binding. Multiple matches are alternatives. A unique candidate can have up to three incoming references from distinct files, tests first. These follow resolved calls, imports or inheritance. A reference in a test file does not establish execution or coverage.
 - Without a match the result is the budgeted overview. For missing languages or a partial scan, check `pmap langs` and the full overview. Expand a candidate with `show` or `source`, and use `impact` for broader test selection. A small budget can omit lines or truncate the first line.
@@ -53,11 +55,14 @@ The task budget defaults to 2,000 characters. Omit the task for the original ove
 |---|---|---|
 | Overview | `pmap context . --max-chars N` | `pmap_overview {max_chars}` |
 | Task context | `pmap context . --task 'src/cart.py:42'` | `pmap_overview {task, max_chars}` |
+| Task with source | `pmap context . --task 'Cart.total' --with-source` | `pmap_overview {"task":"Cart.total","with_source":true}` |
 | Locate a symbol (exact, `Class.method`, or a guess) | `pmap find <name>` | `pmap_find {name}` |
 | One node: location, signature, members, uses / used by | `pmap show <node-id \| path>` | `pmap_show {ref}` |
 | Read one symbol instead of a whole file | `pmap source <node-id>` | `pmap_source {ref, context_lines}` |
+| Read several sections | `pmap bundle src/cart.py:30-50 tests/test_cart.py:10-28` | `pmap_bundle {"refs":["src/cart.py:30-50","tests/test_cart.py:10-28"]}` |
 | Expand an earlier read | `pmap source src/cart.py --lines 30-80 --session cart-42` | `pmap_source {ref, lines, session}` |
 | Compact test output | `pmap run-tests -- python -m pytest -q` | CLI only |
+| Tests and tracked changes | `pmap run-tests --review -- python -m pytest -q` | CLI only |
 | Dependent files and candidate tests | `pmap impact [paths...] [--depth N]` | `pmap_impact {paths?, depth?}` |
 | Trace callers of changed declarations | `pmap impact --symbols [name or ID ...]` | `pmap_impact {symbols: true, paths?}` |
 | Combine file and declaration evidence | `pmap impact --hybrid --tests-only` | `pmap_impact {hybrid: true, tests_only: true}` |
@@ -69,11 +74,15 @@ The task budget defaults to 2,000 characters. Omit the task for the original ove
 
 ### Reading and checking a change
 
+Group independent searches or reads into one agent tool call when possible. For known locations, `bundle` accepts 1–16 mapped references in any mix of node IDs, exact qualified names, repository-relative paths and `path:START-END` ranges. Lines are one-based and inclusive. Adjacent and overlapping ranges merge per file. All sections share 8,000 characters by default (`--max-chars` or MCP `max_chars`). Narrow the ranges or raise the limit if the response is truncated. An unmapped name produces a warning alongside valid results. A request with no valid references fails. Bundles and inline definitions neither read nor update session history.
+
 Use the location of a symbol or a one-based inclusive file range. `--lines 30-80` overrides the symbol bounds in the same file. `--context N` extends the range before the 400-line cap. A session remembers only lines emitted within that cap. Pick a fresh identifier for each task. The CLI and MCP can share one when they use the same local `PMAP_HOME`. After a file changes the next read shows the full requested range. To recover output after context loss or terminal truncation, omit the session parameter. External reads such as `rg` and `git diff` do not update this history.
 
 History is opt-in. Files under `~/.pmap/sessions/reads-*.json` contain hashed file identities, content digests and line intervals. The session name is hashed in the filename. Reads ignore state after 48 hours of inactivity. The existing hook cleanup can remove old files. At most 128 files and 128 intervals per file are remembered per session. A missing, corrupt or unwritable cache can repeat text. Concurrent reads can also repeat text. No raw source is saved by this feature.
 
-The CLI wrapper runs only the test command you supply. It forwards arguments directly, combines stdout and stderr, and reports the child exit code (128 plus the signal on POSIX). It recognizes pytest summaries and the Node spec reporter. It prioritizes summaries and failure names over progress output. Other tools receive a bounded excerpt. The default cap is 2,000 characters, configurable with `--max-chars`. Very long runs use the first and last 128 KiB. Truncation can hide diagnostics and failure names. A zero exit alone cannot establish that the expected tests ran.
+By default the CLI wrapper runs only the test command you supply. It forwards arguments directly, combines stdout and stderr, and reports the child exit code (128 plus the signal on POSIX). It recognizes pytest summaries and the Node spec reporter. It prioritizes summaries and failure names over progress output. Other tools receive a bounded excerpt. The default cap is 2,000 characters, configurable with `--max-chars`. Very long runs use the first and last 128 KiB. Truncation can hide diagnostics and failure names. A zero exit alone cannot establish that the expected tests ran.
+
+With `--review`, the wrapper also runs `git diff --check HEAD` and `git diff -U0 HEAD` after the tests. This requires a Git commit. The comparison includes staged and unstaged changes to tracked files. Check untracked files separately. The three statuses and the output share the same limit. The wrapper returns the first nonzero status in execution order. The optional log covers only the test command. Check that the suite covers each required behaviour and probe missing edge cases directly.
 
 For a complete copy, use `pmap run-tests --log /path/to/new.log -- COMMAND ...`. The log contains both raw streams and may contain private data. The file must be new. A log creation error prevents launching the command. Without `--log`, the wrapper keeps no persistent copy. Run the command directly for streaming output. MCP exposes source reads only here and cannot launch test processes.
 

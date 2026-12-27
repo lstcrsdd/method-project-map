@@ -325,9 +325,11 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 |---|---|---|
 | Overview | `pmap context . --max-chars 8000` | `pmap_overview` |
 | Start from a task | `pmap context . --task 'Cart.total'` | `pmap_overview {"task":"Cart.total"}` |
+| Include short definitions | `pmap context . --task 'Cart.total' --with-source` | `pmap_overview {"task":"Cart.total","with_source":true}` |
 | Where is a class or function (also suggests near names) | `pmap find NAME` | `pmap_find` |
 | One item: location, signature, links, users | `pmap show REF` | `pmap_show` |
 | The code of one function or class instead of a whole file | `pmap source REF` | `pmap_source` |
+| Read several sections together | `pmap bundle src/cart.py:40-68 tests/test_cart.py:10-22` | `pmap_bundle {"refs":["src/cart.py:40-68","tests/test_cart.py:10-22"]}` |
 | Dependent files and candidate tests | `pmap impact [paths...]` | `pmap_impact` |
 | Cross-language and architecture checks | `pmap check .` | `pmap_check` |
 | What changed since the saved scan | `pmap stale .` | `pmap_stale` |
@@ -336,6 +338,12 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 `REF` is a node id (`sym:pkg.module:Class.method`, `mod:pkg.module`), a file path or a qualified name. The rules agents follow are in [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md).
 
 For task context, pass a short bug report, a function name or a path like `src/cart.py:42`. You can also pipe a patch with `git diff | pmap context . --task -`. The map shows candidate locations and, for one match, up to three related files. Check the qualifier when you see `[name only]`. Without a match you get a small overview. The default task budget is 2,000 characters. Use `--max-chars` to change it. See the [three-mode trial](../bench/reports/adaptive-pilot.md).
+
+### Reading several sections in one call
+
+If you already know the function name, `--with-source` can include the code in the first answer. Up to three unambiguous definitions must fit in full alongside the locations. The default total limit is 4,000 characters.
+
+Group independent searches or reads into one agent tool call. Use `bundle` with up to 16 mapped references, mixing symbols and focused file ranges. It merges adjacent or overlapping ranges in a file and shares 8,000 characters across all results by default. If a name is missing from the map, check the warning and use the other results. If the answer is truncated, narrow the ranges or increase `--max-chars`. Bundles and inline code leave session history unchanged.
 
 ### Repeated reads and test output
 
@@ -350,6 +358,8 @@ pmap run-tests -- python -m pytest -q
 For MCP use `pmap_source` with `ref`, `lines` and `session`. The map stores local file digests and line intervals. Changing the file or omitting the ID restores the complete requested range. External commands such as `rg` and `git diff` do not update this history.
 
 The CLI test wrapper preserves the exit status and defaults to a 2,000-character limit. Use `--max-chars` to change it. To inspect full diagnostics without rerunning the tests, pass `--log` and a new filename outside the repository before `--`. The log may contain sensitive data. See the [six-task comparison](../bench/reports/compact-pilot.md).
+
+In a Git repository with a commit, `pmap run-tests --review -- python -m pytest -q` also checks whitespace and shows a short diff of staged and unstaged changes against HEAD. Check untracked files separately. The command returns the first failure among tests, whitespace check and diff. Only test output goes into the optional log. Review the patch and probe any required edge cases the tests missed.
 
 ### Does it help?
 
@@ -388,10 +398,12 @@ All commands: `pmap <command> --help`.
 | `pmap serve [FOLDER]` | the live map for development; runs until stopped | `--open`, `--port`, `--host`, `--design` |
 | `pmap html [FOLDER]` | save a self-contained page | `-o FILE`, `--design` |
 | `pmap scan FOLDER` | save the map to `.pmap/actual.json` | `--root DIR` (repeatable), `--output` |
-| `pmap context FOLDER` | text overview for an AI agent | `--max-chars N`, `--design` |
+| `pmap context FOLDER` | text overview for an AI agent | `--task TEXT`, `--with-source`, `--max-chars N`, `--design` |
 | `pmap find NAME` | find classes, functions, methods | `--repo`, `--limit` |
 | `pmap show REF` | one node with links and users | `--repo` |
-| `pmap source REF` | source of one node | `--repo`, `--context N` |
+| `pmap source REF` | source of one node | `--repo`, `--context N`, `--lines START-END`, `--session ID` |
+| `pmap bundle REF [REF...]` | several sections of source | `--repo`, `--max-chars N` |
+| `pmap run-tests [options] -- COMMAND` | run tests with compact output | `--review`, `--log FILE`, `--max-chars N` |
 | `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--files`, `--symbols`, `--hybrid`, `--include-additional`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
 | `pmap check FOLDER` | compare with `design.yaml`; list gaps between languages | `--design`, `--json`, `--strict`, `--include-type-only` |
 | `pmap twins FOLDER` | find the same logic written by hand in several languages; `--exec` runs the copies on the same inputs and compares the output | `--exec`, `--config FILE`, `--strict`, `--json`, `--md`, `--min-score` |

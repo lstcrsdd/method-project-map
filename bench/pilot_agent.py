@@ -12,9 +12,9 @@ import tempfile
 import time
 
 if __package__:
-    from .real_fixes import COMPACT_TASKS, TASKS, prepare
+    from .real_fixes import BATCH_TASKS, COMPACT_TASKS, TASKS, prepare
 else:
-    from real_fixes import COMPACT_TASKS, TASKS, prepare
+    from real_fixes import BATCH_TASKS, COMPACT_TASKS, TASKS, prepare
 
 COMMON = """Fix the reported bug in this isolated source snapshot. Work only in this directory.
 Use only local files and shell tools. No internet, external repositories, other agents or installs.
@@ -42,16 +42,37 @@ adding surrounding context if needed. ./check summarizes output with pmap run-te
 For full diagnostics run ./.check-full."""
 
 
-def modes(adaptive=False, compact=False):
+BATCH = """
+Reuse any definitions already supplied. For locations try rg -n -o 'name|other'.
+Group independent reads into one ./pmap bundle REF REF ... call (file:START-END,
+symbol ID or short file, up to 16 refs). Get more context as needed.
+After editing, ./check runs the same tests plus git diff --check and shows a short
+tracked diff in one call. Inspect that output before requesting extra commands.
+Use ./.check-full for full test diagnostics."""
+
+GROUPED = """
+Reuse the supplied definitions. Group independent searches and reads in the same agent
+tool call, using parallel commands when useful. For locations try rg -n -o 'name|other'.
+Read focused ranges together via ./pmap bundle path:START-END path:START-END ...
+(also accepts mapped file or symbol IDs, 8000 characters total). Expand as needed.
+Before finishing, check the change against each requirement and edge case. Add local
+probes if needed, using python3 or node. ./check already includes git diff --check
+and a tracked diff. Use ./.check-full for full test diagnostics."""
+
+
+def modes(adaptive=False, compact=False, batch=False):
+    if batch:
+        return ("baseline", "compact", "batch")
     if compact:
         return ("baseline", "adaptive", "compact")
     return ("baseline", "map", "adaptive") if adaptive else ("baseline", "map")
 
 
-def plan(adaptive=False, compact=False):
-    arms = modes(adaptive, compact)
+def plan(adaptive=False, compact=False, batch=False):
+    arms = modes(adaptive, compact, batch)
+    tasks = BATCH_TASKS if batch else COMPACT_TASKS if compact else TASKS
     for repeat in range(1, 4):
-        for index, case in enumerate(COMPACT_TASKS if compact else TASKS):
+        for index, case in enumerate(tasks):
             offset = (repeat - 1 + index) % len(arms)
             for order, mode in enumerate(arms[offset:] + arms[:offset], 1):
                 yield case, repeat, mode, order
@@ -77,11 +98,14 @@ def stage(job, output, clones, pmap, *, compact=False):
     instructions = BASE if mode == "baseline" else MAPPED
     if compact:
         instructions += "\nRun ./check as a standalone command. A local Git snapshot is available for diffs."
-    if mode in ("compact", "focused"):
-        instructions += COMPACT if mode == "compact" else FOCUSED
+    guidance = {"compact": COMPACT, "focused": FOCUSED, "batch": BATCH, "grouped": GROUPED}
+    review = mode in ("batch", "grouped")
+    if mode in guidance:
+        instructions += guidance[mode]
         check = folder / "check"
         check.rename(folder / ".check-full")
-        check.write_text("#!/bin/sh\nexec ./pmap run-tests -- ./.check-full\n", encoding="utf-8")
+        flags = " --review" if review else ""
+        check.write_text(f"#!/bin/sh\nexec ./pmap run-tests{flags} -- ./.check-full\n", encoding="utf-8")
         check.chmod(0o755)
     prompt = COMMON + instructions + "\n\n" + case["prompt"]
     overview = ""
@@ -93,6 +117,8 @@ def stage(job, output, clones, pmap, *, compact=False):
         # Route solely from the public symptom. Never use task labels or hidden paths.
         options = (["--task", case["prompt"], "--max-chars", "2000"] if mode != "map"
                    else ["--max-chars", "8000"])
+        if review:
+            options = ["--task", case["prompt"], "--with-source", "--max-chars", "4000"]
         overview = subprocess.check_output(["./pmap", "context", ".", *options], cwd=folder, text=True)
         prompt += "\n\nProject Map overview\n" + overview
     row = dict(task=case["task"], repeat=repeat, mode=mode, order=order, folder=str(folder),
@@ -159,26 +185,29 @@ def main():
     trial = parser.add_mutually_exclusive_group()
     trial.add_argument("--adaptive", action="store_true", help="Compare baseline, map and task-aware map")
     trial.add_argument("--compact", action="store_true", help="Compare baseline, adaptive and compact on new tasks")
+    trial.add_argument("--batch", action="store_true", help="Compare baseline, compact and batched reads and review")
     parser.add_argument("--start", type=int, default=0, help="Zero-based matched group number")
     parser.add_argument("--stop", type=int, default=18, help="Exclusive matched group number")
     args = parser.parse_args()
     if not 0 <= args.start < args.stop <= 18:
         parser.error("Expected a non-empty range of matched groups from 0 to 18")
-    width = len(modes(args.adaptive, args.compact))
-    jobs = list(plan(args.adaptive, args.compact))[width * args.start:width * args.stop]
+    width = len(modes(args.adaptive, args.compact, args.batch))
+    jobs = list(plan(args.adaptive, args.compact, args.batch))[width * args.start:width * args.stop]
     if args.action == "stage":
         if not args.clones or not args.pmap or not args.pmap.is_absolute():
             parser.error("stage needs --clones and an absolute --pmap")
         args.output.mkdir(parents=True, exist_ok=True)
         for job in jobs:
-            stage(job, args.output, args.clones, args.pmap, compact=args.compact)
+            stage(job, args.output, args.clones, args.pmap, compact=args.compact or args.batch)
     else:
         with concurrent.futures.ThreadPoolExecutor(max_workers=width) as pool:
             for i in range(0, len(jobs), width):
                 slots = [args.output / f"{c['task']}-{r}-{mode}" for c, r, mode, _ in jobs[i:i + width]]
                 case, repeat, _, _ = jobs[i]
-                if (args.output / f"{case['task']}-{repeat}-adaptive").is_dir() != (args.adaptive or args.compact):
-                    parser.error("Use the same --adaptive or --compact setting for stage and launch")
+                if any(not s.is_dir() for s in slots) or (
+                    (args.output / f"{case['task']}-{repeat}-adaptive").is_dir() != (args.adaptive or args.compact)
+                ):
+                    parser.error("Use the same trial setting for stage and launch")
                 for order, slot in enumerate(slots, 1):
                     if ((slot / "events.jsonl").exists() or not (slot / "job.json").is_file()
                             or json.loads((slot / "job.json").read_text())["order"] != order):

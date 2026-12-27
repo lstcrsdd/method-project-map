@@ -142,3 +142,47 @@ python3 bench/compact_metrics.py "$out/attempts.json" --followup "$out/focused.j
 - `source_lines` counts exact matches to unique production lines from the parent, once per completed command per line. The [audit](read_audit.py) strips whitespace and common search or line-number prefixes and requires at least 24 characters and one letter or digit. `repeated_lines` counts later occurrences in distinct commands. `source_chars` and `repeated_chars` use the stripped lengths. Short, ambiguous, reformatted and modified lines are missed. Test diagnostics and diffs can repeat source. A match cannot establish what the model attended to.
 - `source_calls` counts explicit pmap source invocations. `omitted_lines` counts the line ranges actually marked as already shown. `check_only_chars` and `check_only_calls` cover standalone `./check` and `./.check-full` commands. Additional ad hoc probes still count toward total usage.
 - The [offline replay](compact_replay.py) uses the upstream first changed file and first hunk only **after** task selection. It follows a narrow read with a wider one and checks that the union contains every line once and editing restores full output. The log check uses the first parent controls and counts visible failure IDs. These engineering checks are independent of agent token usage.
+
+## Reproducing the tool-call pilot
+
+The [report](reports/batch-pilot.md) covers [six further upstream fixes](batch_tasks.json). Search and compact use the previous trial's instructions. Batch adds optional definitions to the initial task context, suggests reading several ranges at once, and includes a tracked diff and whitespace check in the test wrapper. The underlying public suites, local snapshot policy and independent grading are the same in all arms. The primary comparison is batch versus search. Compare against compact to isolate the effect of the new workflow as a whole.
+
+Recompute both sets of results offline with the standard library. Omit the second file to score only the primary trial.
+
+```sh
+python3 bench/batch_metrics.py bench/reports/batch-pilot.json --followup bench/reports/batch-followup.json
+```
+
+For fresh attempts use the runtime and isolation steps above and the current harness. Set `clones` to a directory with `attrs`, `commander.js`, `click`, `humanize`, `nanostores` and `structlog`. The latter is from hynek/structlog. Set `pmap` to an absolute path for the [primary CLI](https://github.com/lstcrsdd/method-project-map/tree/6910e779bb534485610182e8492372996faf11cc) and `grouped_pmap` for the [follow-up CLI](https://github.com/lstcrsdd/method-project-map/tree/aff33f9f3d2868f05d5d2429df6c0d68626d47c0). Both need the JS and TS grammars.
+
+```sh
+set -e
+out=$(mktemp -d)
+python3 bench/real_fixes.py "$clones" "$out/controls" --batch
+python3 -m bench.batch_replay "$clones" "$out/controls"
+python3 bench/pilot_agent.py stage "$out/run" --batch --clones "$clones" --pmap "$pmap"
+```
+
+After reviewing staging, the next block **launches 54 Codex sessions**. As above, stage and launch support `--start 0 --stop 1` for a single triple.
+
+```sh
+python3 bench/pilot_agent.py launch "$out/run" --batch
+python3 bench/grade_pilot.py "$clones" "$out/run" --batch > "$out/attempts.json"
+python3 bench/batch_metrics.py "$out/attempts.json"
+```
+
+The optional follow-up **launches 18 more sessions**. The grouped instructions explicitly encourage submitting independent searches and reads together, checking each requirement and probing edge cases. The CLI also shares the character budget more fairly across ranges and can return valid sections alongside unmapped names. This is a later run of the same tasks with three concurrent tasks per batch. The scorer reuses the primary search and compact controls for exploratory comparisons and leaves the primary verdict unchanged.
+
+```sh
+python3 bench/compact_followup.py stage "$out/grouped" --batch --clones "$clones" --pmap "$grouped_pmap"
+python3 bench/compact_followup.py launch "$out/grouped" --batch
+python3 bench/compact_followup.py grade "$out/grouped" --batch --clones "$clones" > "$out/grouped.json"
+python3 bench/batch_metrics.py "$out/attempts.json" --followup "$out/grouped.json"
+```
+
+### Counting agent calls
+
+- `agent_calls` counts completed Codex `tool_call` items. A single call can contain several shell commands, a file edit or a wait. `tools` retains its earlier meaning of completed `command_execution` items, including unsuccessful commands. A shell pipeline is one command. `file_changes` counts completed `file_change` items. These counts overlap. A CLI build without tool-call events cannot serve as a substitute.
+- `bundle_calls` counts explicit bundle invocations in shell command text. `review_calls` counts standalone checks that returned the combined status header. The two Git subprocesses inside a review are invisible to the agent command counter. `check_only_chars` now includes review output where present.
+- The initial overview is part of the prompt. Its preparation contributes to elapsed time. Only follow-up calls by the agent contribute to the tool counts. Both call and command ratios use all attempts divided by verified fixes, with the same task bootstrap as the token ratios. Raw totals also show the number of calls for a fixed number of attempts.
+- The [offline replay](batch_replay.py) deliberately requests overlapping ranges around the first changed hunk and pairs the parent failure log with the upstream production diff. It checks line preservation and visibility of failure names at the default budgets. These inputs are never used to orient the agent.

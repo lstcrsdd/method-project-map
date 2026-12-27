@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0
+
+- Read up to 16 mapped symbols or file ranges together with `pmap bundle` or MCP `pmap_bundle`. Adjacent and overlapping sections share one character budget. Add `--with-source` to task context or `with_source` to MCP `pmap_overview` to include short matching definitions.
+- Run tests and inspect tracked edits with `pmap run-tests --review -- COMMAND ...`. A failing test command takes precedence over Git errors. The test log remains separate from the diff.
+- Measure agent calls separately from shell commands in a [new real-fix trial](bench/reports/batch-pilot.md) with public and held-out checks.
+
 ## 0.19.0
 
 - Read inclusive file ranges with `pmap source --lines`. Reuse a task ID with `--session` or MCP `pmap_source` to skip unchanged overlaps. Omit the session for a full reread.
