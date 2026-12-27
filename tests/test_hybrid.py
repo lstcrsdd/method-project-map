@@ -82,6 +82,53 @@ class TestHybrid(unittest.TestCase):
                                                "test_orders.py": "call_path", "test_distant.py": "additional"})
         self.assertEqual(data["test_candidates"], ["test_other.py", "test_orders.py"])
 
+    def test_nearby_call_does_not_hide_covered_file_integration_tests(self):
+        self.put("maths.py", self.maths + "def internal(): pass\n")
+        self.put("test_import.py", "import orders\n")
+        actual = self.scan()
+        data = review(actual, self.root, ["internal"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"test_other.py": "nearest_file",
+                                               "test_orders.py": "call_path", "test_import.py": "additional"})
+        self.assertEqual(data["symbol_evidence"]["dependents"], [])
+        limited = review(actual, self.root, ["internal"], hybrid=True, depth=1)
+        self.assertEqual(limited["test_candidates"], ["test_other.py"])
+        self.assertEqual(limited["additional_tests"], [])
+        actual.edges.reverse()
+        self.assertEqual(review(actual, self.root, ["internal"], hybrid=True), data)
+
+    def test_call_path_respects_inheritance_and_confidence(self):
+        self.put("base.py", "class Base:\n    def configure(self): pass\n")
+        self.put("child.py", "from base import Base\nclass Child(Base): pass\n")
+        self.put("test_base_unit.py", "from base import Base\nBase()\n")
+        self.put("test_child.py", "from child import Child\nChild()\n")
+        actual = self.scan()
+        data = review(actual, self.root, ["configure"], hybrid=True)
+        self.assertEqual(data["test_reasons"]["test_child.py"], "call_path")
+        next(e for e in actual.edges if e.kind == "inherits").confidence = "inferred"
+        data = review(actual, self.root, ["configure"], hybrid=True)
+        self.assertEqual(data["additional_tests"], ["test_child.py"])
+
+    def test_test_filenames_match_whole_words_only_inside_linked_candidates(self):
+        self.put("helpers.py", "def limitResponseSize(): pass\ndef sibling(): pass\n")
+        self.put("test_direct.py", "from helpers import limitResponseSize\nlimitResponseSize()\n")
+        for stem in ("response-size", "response_size", "size", "sized", "response_limit", "res"):
+            self.put(f"test_{stem}.py", "import helpers\n")
+        self.put("test_response.py", "pass\n")
+        data = review(self.scan(), self.root, ["limitResponseSize"], hybrid=True)
+        self.assertEqual(data["test_candidates"][0], "test_direct.py")
+        for stem in ("response-size", "response_size", "size"):
+            self.assertEqual(data["test_reasons"][f"test_{stem}.py"], "name_hint")
+        self.assertCountEqual(data["additional_tests"], ["test_res.py", "test_response_limit.py", "test_sized.py"])
+        self.assertNotIn("test_response.py", data["test_reasons"])
+
+    def test_named_method_owner_does_not_create_new_links(self):
+        self.put("utils.py", "class Report:\n    def save(self): pass\n")
+        self.put("test_exact.py", "from utils import Report\nReport.save(Report())\n")
+        self.put("test_reports.py", "import utils\n")
+        self.put("test_report.py", "pass\n")
+        data = review(self.scan(), self.root, ["Report.save"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"test_exact.py": "symbol", "test_reports.py": "name_hint"})
+
     def test_names_can_only_promote_existing_candidates(self):
         self.put("test_maths.py", "import maths\n")
         self.put("test_public.py", "import orders\ndef test_add(): pass\n")

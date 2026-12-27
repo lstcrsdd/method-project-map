@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict, deque
 from pathlib import PurePosixPath
 from typing import Iterator
@@ -59,7 +60,7 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
     locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
     symbols: dict[str, set[str]] = defaultdict(set)
     files: dict[str, set[str]] = defaultdict(set)
-    calls: dict[str, set[str]] = defaultdict(set)
+    callers: dict[str, set[str]] = defaultdict(set)
     for edge in dependency_edges(actual):
         src, dst = locations.get(edge.from_id), locations.get(edge.to_id)
         if src and dst:
@@ -67,7 +68,7 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
             if src != dst:
                 files[src].add(dst)
                 if edge.kind != "imports":
-                    calls[src].add(dst)
+                    callers[dst].add(src)
 
     starts = {key for key, path in locations.items() if path in tests}
     reached = _distances(symbols, starts, depth)
@@ -75,30 +76,54 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
     nearest = _nearest(files, tests, uncovered, depth)
     # Mixed module-level edits also keep direct test users.
     nearest.update(p for p in tests if outside.intersection(files.get(p, ())))
-    strong = _nearest(calls, tests, uncovered | outside, depth)
+    # For calls and inheritance, a unit test at distance one must not hide
+    # integration tests at distance two. Keep imports on the nearest layer.
+    strong = tests.intersection(_distances(callers, uncovered | outside, depth))
     result = dict.fromkeys(nearest, "nearest_file")
     result.update(dict.fromkeys(strong - nearest, "call_path"))
     return result
 
 
+def _words(name: str) -> tuple[str, ...]:
+    """Split identifiers and file stems on separators and camel-case boundaries."""
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", name)
+    return tuple(re.findall(r"[^_\W]+", spaced.casefold()))
+
+
 def _matching_names(actual: ActualMap, selected: set[str], tests: set[str]) -> set[str]:
-    """Break ties among linked candidates only. A matching name is not an edge."""
+    """Promote existing candidates only. A matching name is never a new edge."""
     names = set()
+    owners = set()
     for node in actual.nodes:
         if node.id in selected and node.location:
             names.add(node.name.lstrip("_"))
             names.add(PurePosixPath(node.location.path).stem.lstrip("_"))
+            owners.add(node.parent_id)
     names.discard("")
+    # A test file can describe one concept in a longer identifier. Index
+    # short phrases to bound work even on generated names with many words.
+    phrases = set()
+    for name in names:
+        words = _words(name)
+        for i in range(len(words)):
+            for size in range(1, min(3, len(words) - i) + 1):
+                phrases.add(words[i:i + size])
     matches = set()
-    for path in tests:
-        stem = PurePosixPath(path).stem
-        test_name = stem.removeprefix("test_").removesuffix("_test").removesuffix(".test").removesuffix(".spec")
-        if test_name.lstrip("_") in names:
-            matches.add(path)
     for node in actual.nodes:
+        if node.kind == "class" and node.id in owners:
+            owner = _words(node.name)
+            if owner:
+                phrases.add(owner)
+                phrases.add((*owner[:-1], owner[-1] + "s"))
         if node.location and node.location.path in tests and node.name.startswith("test_"):
             if node.name[5:].lstrip("_") in names:
                 matches.add(node.location.path)
+    for path in tests:
+        stem = PurePosixPath(path).stem
+        test_name = stem.removeprefix("test_").removesuffix("_test").removesuffix(".test").removesuffix(".spec")
+        words = _words(test_name)
+        if test_name.lstrip("_") in names or (len("".join(words)) >= 4 and words in phrases):
+            matches.add(path)
     return matches
 
 

@@ -1,5 +1,7 @@
 # Should hybrid impact become the default?
 
+This report records version 0.11.0. Use its [pinned code](https://github.com/lstcrsdd/method-project-map/tree/864f098539ca0ecd370e035c08a39925789a3e8b) to reproduce the original counts. For 0.12.0 see the [paired test runs and updated replay](impact-failures.md).
+
 **Keep file mode as the default.** On 123 held-out changes the hybrid priority list suggested 1,820 files instead of 2,933, a 38% reduction. It put 16 of the file mode’s 211 co-edited tests into reserve across nine changes. The two tiers together preserved every file candidate in all 283 changes.
 
 Use `pmap impact --hybrid --tests-only` for a starting point. Add `--include-additional` to print the rest in the same run. A shorter list can help order a run. It cannot certify which tests are safe to skip.

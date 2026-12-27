@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- Hybrid review now retains call and inheritance paths within the requested depth for uncovered declarations and module edits. A nearby unit test no longer crowds out more distant tests reached by calls. Import-only fallback stays local.
+- Improve `name_hint` ranking for test filenames matching words in identifiers or a method’s class. Name matches cannot create a new dependency.
+- [Reproduced failures](bench/reports/impact-failures.md) in historical versions of Click, Jinja, Packaging and Ky. Added paired-run verification and a static replay. The new shortlist recovered all six failing files among the 16 previously demoted co-edits. A separate sample improved from 30 to 32 of 33 failing files at the cost of 101 more suggestions. File mode remains the default.
+
 ## 0.11.0
 
 - [Replayed 283 changes across eight external projects](bench/reports/impact-external.md). File analysis remains the default. On 123 held-out changes the hybrid shortlist reduced suggestions by 38% but moved 16 co-edited tests to the second tier.
