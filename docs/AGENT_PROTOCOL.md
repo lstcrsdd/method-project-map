@@ -46,10 +46,13 @@ Within each level, the most widely used code comes first. A final line says what
 | One node: location, signature, members, uses / used by | `pmap show <node-id \| path>` | `pmap_show {ref}` |
 | Read one symbol instead of a whole file | `pmap source <node-id>` | `pmap_source {ref, context_lines}` |
 | Dependent files and candidate tests | `pmap impact [paths...] [--depth N]` | `pmap_impact {paths?, depth?}` |
+| Prioritize test files | `pmap impact --tests-only --limit 3` | `pmap_impact {tests_only: true, limit: 3}` |
 | Review working tree against a commit | `pmap impact --since REV` | `pmap_impact {since}` |
 | Cross-language checks and optional architecture rules | `pmap check .` | `pmap_check {design?}` |
 | What changed since the saved scan | `pmap stale .` | `pmap_stale` |
 | Save a fresh map | `pmap scan .` | `pmap_scan` |
+
+For deleted or moved sources the Git report includes former dependencies. The paths and line numbers in that section refer to the displayed commit. Check the current source before making a change. A coverage warning means the result may be incomplete.
 
 The MCP tools take an optional `repo`. It defaults to `$PMAP_REPO`, then `$CLAUDE_PROJECT_DIR`, then the server's working directory. Pass it explicitly when the server's working directory is not the project, as with Codex plugins.
 

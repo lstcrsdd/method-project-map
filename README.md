@@ -53,7 +53,9 @@ The service calls the repository on line 19. The CLI calls the service on line 1
 
 In your own repository, run `pmap impact` to review staged, unstaged and untracked changes against HEAD. Use `pmap impact --since main --depth 3 --json` for all results against a local revision, or pass specific files without Git. Paths are relative to the project root. With the checkout above you can also run `python3 -m pmap impact pmap/loader.py` to see candidate tests in this project.
 
-The report follows resolved calls, imports and inheritance between files, skipping type-only imports. Each file appears once with one shortest path back to a changed file. Test suggestions use file names and paths. Dynamic calls can be missed. Deleted and other unmapped files are listed separately because the current map cannot trace their former callers.
+For a short list of tests to run first, try `pmap impact --tests-only --limit 3`. The report puts changed tests first, then files closest to the change. It follows resolved calls, imports and inheritance, skipping type-only imports. Dynamic calls can be missed. [See how the ranking was checked on this repository](bench/reports/impact-history.md).
+
+When Git shows a source file was removed or moved, the report also lists its former dependents. The commit ID beside them tells you which version the line numbers belong to. This works without switching branches or saving a map first.
 
 ## Quick start
 

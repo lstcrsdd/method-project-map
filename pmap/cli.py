@@ -159,8 +159,11 @@ def cmd_source(args: argparse.Namespace) -> int:
 
 
 def cmd_impact(args: argparse.Namespace) -> int:
-    from pmap.impact import format_impact, review
+    from pmap.impact import coverage_warnings, format_impact, review
 
+    if args.limit is not None and (args.json or args.limit < 1):
+        print("pmap impact: --limit needs a positive integer and text output", file=sys.stderr)
+        return 2
     root = Path(args.repo).resolve()
     try:
         report = review(load_map(root), root, args.paths or None, args.since, args.depth)
@@ -169,8 +172,13 @@ def cmd_impact(args: argparse.Namespace) -> int:
         return 2
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
+    elif args.tests_only:
+        for path in report["test_candidates"][:args.limit]:
+            print(path)
+        for warning in coverage_warnings(report):
+            print(warning, file=sys.stderr)
     else:
-        print(format_impact(report), end="")
+        print(format_impact(report, limit=args.limit or 30), end="")
     return 0
 
 
@@ -372,7 +380,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_impact.add_argument("--repo", default=".", help="Repository root (default: current directory)")
     p_impact.add_argument("--since", help="Compare the working tree to this Git revision (default: HEAD)")
     p_impact.add_argument("--depth", type=int, default=2, help="Maximum file dependency hops (default: 2)")
-    p_impact.add_argument("--json", action="store_true", help="Include every result and its supporting edge as JSON")
+    p_impact.add_argument("--limit", type=int, help="Limit rows per section (default 30, all for --tests-only)")
+    output = p_impact.add_mutually_exclusive_group()
+    output.add_argument("--tests-only", action="store_true", help="Print candidate test paths, one per line")
+    output.add_argument("--json", action="store_true", help="Include every result and its supporting edge as JSON")
     p_impact.set_defaults(func=cmd_impact)
 
     p_twins = subparsers.add_parser("twins", help="Find candidate copies of one piece of logic across languages "
