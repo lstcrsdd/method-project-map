@@ -291,17 +291,14 @@ Agents follow one protocol whatever the transport. Rely on `resolved` links, ver
 
 ### Benchmark
 
-In an [earlier Codex experiment](bench/reports/round3-codex-2026-10-19.md), the agent tackled six injected bugs on a partly generated 29,000-line Python project. Each task ran five times per mode with hidden tests. Input savings were inconclusive.
+The [first pilot on six upstream fixes](bench/reports/real-pilot.md) compared ordinary search with an 8,000-character Project Map overview across five repositories. Codex passed the public and hidden checks in all 18 attempts per mode. With the overview the first command named the relevant file. Without it, the second did.
 
-| Metric | With the overview / without |
-|---|---|
-| Verified fixes | 30/30 runs in each mode |
-| Command output in characters | **0.55×** (95% CI 0.49–0.59) |
-| Output tokens | 0.85× |
-| Total input tokens | 0.93× (95% CI 0.83–1.02) |
-| Uncached input tokens | 1.00× (95% CI 0.80–1.14) |
+| Per attempt | Normal search | With overview |
+|---|---:|---:|
+| Uncached input per verified fix | 24,570 | 24,370 |
+| Mean seconds, including map setup | 34.16 | 29.59 |
 
-[Measurements for version 0.17.0](bench/reports/context-cost.md) show a median saving of five tokens per priority list over 35 changes. For one known function, literal search returned less text than a caller lookup. The [next experiment](bench/agent-evaluation.md) measures uncached input per verified fix, including failed attempts. Follow the [CLI, MCP, plugin and skill roadmap](https://github.com/lstcrsdd/method-project-map/issues/12).
+Uncached input fell by **0.8%**, with a 95% interval from 4.1% less to 2.2% more. Savings are still uncertain. For known names, try `pmap find` directly. The [text comparison](bench/reports/context-cost.md), [earlier synthetic benchmark](bench/reports/round3-codex-2026-10-19.md) and [roadmap](https://github.com/lstcrsdd/method-project-map/issues/12) explain the next steps.
 
 ## With mDm
 

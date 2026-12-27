@@ -338,7 +338,7 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 
 In an [earlier experiment](../bench/reports/round3-codex-2026-10-19.md) on a partly generated Python project, Codex passed the hidden tests and regression suite in all 30 runs per mode. With an overview, commands returned **45% fewer characters**. The first relevant file usually opened on the second command either way. The estimated ratio for uncached input was 1.00 (95% interval 0.80–1.14), so savings remain uncertain.
 
-For a known identifier, a literal search can be more concise. Use the map when you need callers, evidence across files or help checking a change. See the [lookup and test list measurements](../bench/reports/context-cost.md) and [plan for real fixes](../bench/agent-evaluation.md).
+In the [six-task pilot on real fixes](../bench/reports/real-pilot.md), the first command named the upstream file with the overview and the second did without it. Uncached input savings were inconclusive. For a known identifier try a direct lookup. Use the map when you need callers, evidence across files or help checking a change. See the [text measurements](../bench/reports/context-cost.md) and [evaluation protocol](../bench/agent-evaluation.md).
 
 ## 7. Sharing a map
 
