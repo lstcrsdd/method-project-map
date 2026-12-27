@@ -1,8 +1,8 @@
-"""Audit staged alternatives and localized prompts after the trial. Never use as agent input.
+"""Audit two staged map prompts after the trial. Never use as agent input.
 
-Run python -m bench.localization_replay RUN CLONES with the optional language
-grammars. Locations are matched parent targets, not the extent of the printed
-excerpt. This diagnostic never executes the upstream code or tests.
+Run python -m bench.localization_replay RUN CLONES [--error-paths] with the
+optional language grammars. Locations identify matched targets in the parent
+revision. This diagnostic never executes the upstream code or tests.
 """
 
 from __future__ import annotations
@@ -14,9 +14,11 @@ from pathlib import Path
 from pmap.git_snapshot import revision_map
 
 from .direct_replay import _changes, coverage
+from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES
 
 
-MODES = ("alternatives", "localized")
+# Ordinary search has no staged map excerpt to score.
+MODES = LOCALIZATION_MODES[1:]
 SEPARATOR = "\n\nProject Map overview\n"
 
 
@@ -82,8 +84,8 @@ def _measure(text, changes, declarations):
                 declarations_hit=symbols["hunks_hit"], locations=locations)
 
 
-def replay(run, clones, case):
-    staged = {mode: _staged(run, case, mode) for mode in MODES}
+def replay(run, clones, case, *, modes=MODES):
+    staged = {mode: _staged(run, case, mode) for mode in modes}
     if len({prefix for prefix, _ in staged.values()}) != 1:
         raise ValueError(f"Different map instructions for {case['task']}")
     changes = _changes(clones, case)
@@ -96,15 +98,15 @@ def replay(run, clones, case):
     return row
 
 
-def summarize(run, clones, cases):
-    by_task = {case["task"]: replay(run, clones, case) for case in cases}
+def summarize(run, clones, cases, *, modes=MODES):
+    by_task = {case["task"]: replay(run, clones, case, modes=modes) for case in cases}
     if not by_task or len(by_task) != len(cases):
         raise ValueError("Expected a nonempty manifest with unique tasks")
     rows = by_task.values()
     metrics = {"files": "files_seen", "hunks": "hunks_hit", "declarations": "declarations_hit"}
     totals = {key: sum(row[key] for row in rows) for key in metrics}
     totals.update(tasks=len(rows), tasks_with_declarations=sum(row["declarations"] > 0 for row in rows))
-    for mode in MODES:
+    for mode in modes:
         counts = dict(lines_shown=sum(row[mode]["lines_shown"] for row in rows))
         for kind, field in metrics.items():
             counts[field] = sum(row[mode][field] for row in rows)
@@ -118,10 +120,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("clones", type=Path)
+    parser.add_argument("--error-paths", action="store_true",
+                        help="Audit localized and traced excerpts on the error-path tasks")
     args = parser.parse_args(argv)
+    from . import holdout
+
+    manifest = holdout.ERROR_PATH_TASKS if args.error_paths else holdout.LOCALIZATION_TASKS
+    modes = ERROR_PATH_MODES[1:] if args.error_paths else MODES
     try:
-        cases = json.loads(Path(__file__).with_name("localization_tasks.json").read_text(encoding="utf-8"))
-        report = summarize(args.run, args.clones, cases)
+        cases = json.loads(manifest.read_text(encoding="utf-8"))
+        report = summarize(args.run, args.clones, cases, modes=modes)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(report, indent=2))

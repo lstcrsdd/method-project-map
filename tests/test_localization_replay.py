@@ -117,10 +117,33 @@ class TestLocalizationReplay(unittest.TestCase):
         self.stage("alternatives", "x" * 2800)
         self.assertEqual(self.report()["totals"]["tasks"], 1)
 
-    def test_cli_loads_manifest_only_on_demand(self):
-        manifest = self.root / "localization_tasks.json"
+    def cli(self, manifest_name, *flags):
+        manifest = self.root / "manifest.json"
         manifest.write_text(json.dumps([self.case]), encoding="utf-8")
         stream = io.StringIO()
-        with patch.object(audit, "__file__", str(self.root / "audit.py")), redirect_stdout(stream):
-            audit.main([str(self.root), str(self.root)])
-        self.assertEqual(json.loads(stream.getvalue()), self.report())
+        with patch(f"bench.holdout.{manifest_name}", manifest), redirect_stdout(stream):
+            audit.main([str(self.root), str(self.root), *flags])
+        return json.loads(stream.getvalue())
+
+    def test_cli_loads_manifest_only_on_demand(self):
+        self.assertEqual(self.cli("LOCALIZATION_TASKS"), self.report())
+
+    def test_error_paths_uses_its_own_manifest_and_only_the_two_map_modes(self):
+        self.stage("traced", "# a.py:2-4  Example.run\n4  return value\n# b.py:1-1\n1  constant = 3\n")
+        (self.root / "demo-1-alternatives" / "prompt.txt").unlink()
+        report = self.cli("ERROR_PATH_TASKS", "--error-paths")
+        totals = report["totals"]
+        row = report["by_task"]["demo"]
+        for group in (totals, row):
+            self.assertNotIn("alternatives", group)
+            self.assertNotIn("baseline", group)
+            self.assertEqual(group["localized"]["hunks_hit"], 1)
+            self.assertEqual(group["traced"]["hunks_hit"], 2)
+        self.assertEqual(row["traced"]["locations"]["hunks"], ["a.py:4-4", "b.py:1-1"])
+        self.assertNotIn("Private request", json.dumps(report))
+
+    def test_error_paths_requires_all_traced_repeats(self):
+        self.stage("traced", "# a.py:2-4\n4  return value\n")
+        (self.root / "demo-3-traced" / "prompt.txt").unlink()
+        with self.assertRaisesRegex(ValueError, "Missing traced repeat 3"):
+            audit.summarize(self.root, self.root, [self.case], modes=("localized", "traced"))

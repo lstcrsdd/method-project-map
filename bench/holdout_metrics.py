@@ -1,4 +1,4 @@
-"""Compare ordinary search, direct context and alternatives on independent tasks."""
+"""Compare ordinary search and two versions of direct context on independent tasks."""
 
 from __future__ import annotations
 
@@ -12,6 +12,16 @@ from .pilot_metrics import USAGE
 
 MODES = ("baseline", "direct", "alternatives")
 LOCALIZATION_MODES = ("baseline", "alternatives", "localized")
+ERROR_PATH_MODES = ("baseline", "localized", "traced")
+
+
+def add_trial_modes(parser):
+    parser.set_defaults(modes=MODES)
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument("--localization", action="store_const", dest="modes", const=LOCALIZATION_MODES,
+                       help="Compare search, alternatives and localized context")
+    trial.add_argument("--error-paths", action="store_const", dest="modes", const=ERROR_PATH_MODES,
+                       help="Compare search, localized context and traced error paths")
 
 
 def _validate(rows, modes=MODES):
@@ -68,12 +78,10 @@ def summarize(rows: list[dict], *, modes=MODES, rounds: int = 10000, seed: int =
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("attempts", type=Path, help="Sanitized three-mode attempts in a JSON array")
-    parser.add_argument("--localization", action="store_true",
-                        help="Compare search, alternatives and localized context")
+    add_trial_modes(parser)
     args = parser.parse_args()
     try:
-        summary = summarize(json.loads(args.attempts.read_text(encoding="utf-8")),
-                            modes=LOCALIZATION_MODES if args.localization else MODES)
+        summary = summarize(json.loads(args.attempts.read_text(encoding="utf-8")), modes=args.modes)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(summary, indent=2, allow_nan=False))
