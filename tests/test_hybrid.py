@@ -342,6 +342,21 @@ class TestHybrid(unittest.TestCase):
         self.assertEqual(data["additional_tests"], ["dec.test.ts"])
 
     @needs("javascript")
+    def test_direct_method_test_does_not_hide_untyped_dispatch(self):
+        source = "export class Api { write(){} other(){} %s }"
+        self.put("api.js", source % "")
+        for method in ("write", "other"):
+            self.put(f"{method}.test.js", 'import {Api} from "./api"; '
+                     f'test("use", () => {{ const a = new Api(); a.{method}(); }});')
+        self.put("unlinked.test.js", 'test("write", () => unknown.write());')
+        direct = review(self.scan(), self.root, ["Api.write"], hybrid=True)
+        self.assertEqual(direct["test_reasons"], {"write.test.js": "symbol", "other.test.js": "additional"})
+        self.put("api.js", source % "render(helper) { helper.write(); }")
+        data = review(self.scan(), self.root, ["Api.write"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"write.test.js": "symbol", "other.test.js": "nearest_file"})
+        self.assertEqual(data["symbol_evidence"], direct["symbol_evidence"])
+
+    @needs("javascript")
     def test_partial_parse_off_path_warns_but_does_not_expand_a_barrel(self):
         self.put("ops.js", "export function inc(){} export function dec(){}")
         self.put("index.js", 'export * from "./ops.js";')

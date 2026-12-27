@@ -124,6 +124,19 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
     starts = {key for key, path in locations.items() if path in tests}
     reached = _distances(symbols, starts, depth)
     uncovered = {locations[key] for key in selected if key not in reached}
+    # A direct method test may coexist with a wrapper calling the same
+    # method on an untyped parameter. The spelling is not proof of a link.
+    # Keep the existing file fallback, without following an uncertain edge.
+    methods = {(locations[n.id], n.name) for n in actual.nodes
+               if n.id in selected and n.kind == "method" and locations[n.id].endswith(_JS_EXTS)}
+    if methods:
+        for edge in actual.edges:
+            if edge.kind != "calls" or edge.confidence == "resolved" or edge.type_only:
+                continue
+            src = locations.get(edge.from_id)
+            _, dot, name = (edge.target_symbol or "").rpartition(".")
+            if dot and src and (src, name) in methods:
+                uncovered.add(src)
     nearest = _nearest(files, tests, uncovered, depth)
     # Mixed module-level edits also keep direct test users.
     nearest.update(p for p in tests if outside.intersection(files.get(p, ())))
