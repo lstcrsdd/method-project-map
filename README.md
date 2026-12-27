@@ -61,6 +61,8 @@ The report follows `validate_discount` to `OrderService.create_order` in the sam
 
 In your own repository, run `pmap impact` to review staged, unstaged and untracked changes against HEAD. Use `pmap impact --since main --depth 3 --json` for all results against a local revision, or pass specific files without Git. Paths are relative to the project root. With the checkout above you can also run `python3 -m pmap impact pmap/loader.py` to see candidate tests in this project.
 
+**Which tests should I run first?** Try `pmap impact --hybrid --tests-only`. It keeps tests that call changed declarations and adds nearby tests when the map cannot trace a caller. There is no fixed cutoff. Run `pmap impact --hybrid --json` to see each reason and the remaining candidates in `additional_tests`. In a [replay of 11 changes](bench/reports/impact-history.md), this reduced 61 suggestions to 34 and retained all 13 co-edited test files. Keep running the full suite before merging.
+
 For a short list of tests to run first, try `pmap impact --tests-only --limit 3`. The report puts changed tests first, then files closest to the change. It follows resolved calls, imports and inheritance, skipping type-only imports. Dynamic calls can be missed. [See how the ranking was checked on this repository](bench/reports/impact-history.md).
 
 When Git shows a source file was removed or moved, the report also lists its former dependents. The commit ID beside them tells you which version the line numbers belong to. This works without switching branches or saving a map first.
