@@ -142,9 +142,8 @@ def format_task_context(actual: ActualMap, task: str, max_chars: int = 2000,
 
             try:
                 body = bundle_sources(actual, source_root, [n.id for n, _ in matches],
-                                      max_chars=max_chars - len(result))
+                                      max_chars=max_chars - len(result), require_complete=True)
             except (OSError, ValueError):
                 return result
-            if body.startswith("# ") and not body.endswith("... truncated\n"):
-                result += body
+            result += body
     return result

@@ -407,7 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_context.add_argument("--design", "-d", required=False, help="Optional path to design.yaml or PROJECT.mdm")
     p_context.add_argument("--task", help="Focus on a task, symbol or path. Use - to read text or a diff from stdin")
     p_context.add_argument("--with-source", action="store_true", help="Include short matched definitions with --task")
-    p_context.add_argument("--max-chars", type=int, help="Character budget (default 4000, or 2000 with --task)")
+    p_context.add_argument("--max-chars", type=int, help="Budget (4000, or 2000 for --task without --with-source)")
     p_context.set_defaults(func=cmd_context)
 
     p_find = subparsers.add_parser("find", help="Find classes, functions and methods by name")

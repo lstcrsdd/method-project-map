@@ -94,7 +94,7 @@ def resolve_ref(actual: ActualMap, ref: str) -> ActualNode | None:
     by_id = {n.id: n for n in actual.nodes}
     if ref in by_id:
         return by_id[ref]
-    norm = ref.lstrip("./")
+    norm = ref.removeprefix("./")
     for n in actual.nodes:
         if n.kind == "module" and n.location is not None and n.location.path == norm:
             return n

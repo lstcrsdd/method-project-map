@@ -10,10 +10,10 @@ import sys
 
 if __package__:
     from .pilot_agent import modes
-    from .real_fixes import COMPACT_TASKS, TASKS, evaluate, test_counts, upstream_paths
+    from .real_fixes import BATCH_TASKS, COMPACT_TASKS, TASKS, evaluate, test_counts, upstream_paths
 else:
     from pilot_agent import modes
-    from real_fixes import COMPACT_TASKS, TASKS, evaluate, test_counts, upstream_paths
+    from real_fixes import BATCH_TASKS, COMPACT_TASKS, TASKS, evaluate, test_counts, upstream_paths
 
 
 def _standalone_check(command):
@@ -40,6 +40,20 @@ def compact_usage(events, clones, case):
     return dict(counts, source_calls=calls, omitted_lines=omitted, check_only_calls=checks)
 
 
+def batch_usage(events):
+    """Keep agent tool invocations separate from commands and edits inside them."""
+    completed = [e["item"] for e in events if e["type"] == "item.completed"]
+    calls = [e for e in completed if e["type"] == "tool_call"]
+    commands = [e for e in completed if e["type"] == "command_execution"]
+    if not calls and commands and any(e["type"] == "turn.completed" for e in events):
+        raise ValueError("Missing tool_call events, cannot measure agent invocations")
+    return dict(agent_calls=len(calls),
+                bundle_calls=sum(len(re.findall(r"\bpmap\s+bundle\b", c["command"])) for c in commands),
+                review_calls=sum(_standalone_check(c["command"]) and " | git diff --check " in
+                                 (c.get("aggregated_output") or "") for c in commands),
+                file_changes=sum(e["type"] == "file_change" for e in completed))
+
+
 def usage(events, paths=(), *, command_starts=None, setup_seconds=0):
     """Count CLI usage once per completed turn, never by summing tool wrappers."""
     turns = [e.get("usage") or {} for e in events if e["type"] == "turn.completed"]
@@ -53,7 +67,7 @@ def usage(events, paths=(), *, command_starts=None, setup_seconds=0):
             return None
         return sum(t[key] for t in turns)
 
-    pattern = r"(?:^|[\s;&|('\"])(?:[^\s'\"]*/)?pmap\s+(?:find|show|source|context|impact|scan|check)\b"
+    pattern = r"(?:^|[\s;&|('\"])(?:[^\s'\"]*/)?pmap\s+(?:find|show|source|bundle|context|impact|scan|check)\b"
     # The CLI includes wrapper events as well as actual shell invocations.
     # Character counts describe returned text, not model input token usage.
     pure_check = sum(len(c.get("aggregated_output") or "") for c in commands if _standalone_check(c["command"]))
@@ -76,14 +90,16 @@ def usage(events, paths=(), *, command_starts=None, setup_seconds=0):
                 ran_check=any("./check" in c["command"] for c in commands))
 
 
-def grade(slot, clones, case, *, compact=False):
+def grade(slot, clones, case, *, compact=False, batch=False):
     job = json.loads((slot / "job.json").read_text())
     folder = Path(job.pop("folder"))
     timing = json.loads((slot / "time.json").read_text())
     if timing["status"] not in (0, 124):
         raise ValueError(f"Check failed CLI run {slot.name}")
     events = [json.loads(line) for line in (slot / "events.jsonl").read_text().splitlines() if line.strip()]
-    allowed = modes(adaptive=True, compact=compact) + (("focused",) if compact else ())
+    allowed = modes(adaptive=True, compact=compact, batch=batch) + (("focused",) if compact else ())
+    if batch:
+        allowed += ("grouped",)
     if (job["task"] != case["task"] or job["mode"] not in allowed
             or type(job["repeat"]) is not int
             or slot.name != f"{case['task']}-{job['repeat']}-{job['mode']}"):
@@ -97,8 +113,10 @@ def grade(slot, clones, case, *, compact=False):
         row.update(input_total=None, cached=None, output=None)
     if row["mode"] == "baseline" and row["map_calls"]:
         raise ValueError(f"Map used in control {slot.name}")
-    if compact:
+    if compact or batch:
         row.update(compact_usage(events, clones, case))
+    if batch:
+        row.update(batch_usage(events))
     for suite, (status, log) in evaluate(clones, case, folder).items():
         (slot / (suite + ".log")).write_text(log, encoding="utf-8")
         row[suite] = test_counts(status, log)
@@ -115,17 +133,19 @@ def main():
     trial = parser.add_mutually_exclusive_group()
     trial.add_argument("--adaptive", action="store_true", help="Grade baseline, map and adaptive triples")
     trial.add_argument("--compact", action="store_true", help="Grade baseline, adaptive and compact triples")
+    trial.add_argument("--batch", action="store_true", help="Grade baseline, compact and batch triples")
     args = parser.parse_args()
     rows = []
+    cases = BATCH_TASKS if args.batch else COMPACT_TASKS if args.compact else TASKS
     for repeat in range(1, 4):
-        for case in COMPACT_TASKS if args.compact else TASKS:
+        for case in cases:
             if (args.run / f"{case['task']}-{repeat}-adaptive").is_dir() != (args.adaptive or args.compact):
-                parser.error("Use the same --adaptive or --compact setting for stage and grade")
-            for mode in modes(args.adaptive, args.compact):
+                parser.error("Use the same trial setting for stage and grade")
+            for mode in modes(args.adaptive, args.compact, args.batch):
                 slot = args.run / f"{case['task']}-{repeat}-{mode}"
                 if not (slot / "time.json").exists():
                     raise SystemExit(f"Attempt missing or still running at {slot.name}")
-                row = grade(slot, args.clones, case, compact=args.compact)
+                row = grade(slot, args.clones, case, compact=args.compact, batch=args.batch)
                 print(slot.name, row["success"], file=sys.stderr)
                 rows.append(row)
     print(json.dumps(rows, indent=2, allow_nan=False))

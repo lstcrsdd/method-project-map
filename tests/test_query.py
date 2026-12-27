@@ -42,6 +42,9 @@ class TestQuery(unittest.TestCase):
             "sym:app.db.connection:execute_raw_sql",
         )
         self.assertIsNone(resolve_ref(self.actual, "nope"))
+        self.assertEqual(resolve_ref(self.actual, "./app/ui/cli.py").id, "mod:app.ui.cli")
+        for prefix in (".", "/", "../"):
+            self.assertIsNone(resolve_ref(self.actual, prefix + "app/ui/cli.py"))
 
     def test_show_lists_callers_and_unresolved(self) -> None:
         raw_sql = resolve_ref(self.actual, "sym:app.db.connection:execute_raw_sql")

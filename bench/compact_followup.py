@@ -1,4 +1,4 @@
-"""Exploratory follow-up on the same six tasks with shorter search and diff instructions."""
+"""Separate follow-ups using focused search or grouped tool instructions."""
 
 from __future__ import annotations
 
@@ -10,19 +10,20 @@ import sys
 
 if __package__:
     from .grade_pilot import grade
-    from .pilot_agent import COMPACT_TASKS, launch, stage
+    from .pilot_agent import BATCH_TASKS, COMPACT_TASKS, launch, stage
 else:
     from grade_pilot import grade
-    from pilot_agent import COMPACT_TASKS, launch, stage
+    from pilot_agent import BATCH_TASKS, COMPACT_TASKS, launch, stage
 
 
-def plan():
+def plan(batch=False):
+    tasks, mode = (BATCH_TASKS, "grouped") if batch else (COMPACT_TASKS, "focused")
     for repeat in range(1, 4):
-        for i in range(0, len(COMPACT_TASKS), 3):
-            batch = COMPACT_TASKS[i:i + 3]
+        for i in range(0, len(tasks), 3):
+            group = tasks[i:i + 3]
             shift = repeat - 1
-            for order, task in enumerate(batch[shift:] + batch[:shift], 1):
-                yield task, repeat, "focused", order
+            for order, task in enumerate(group[shift:] + group[:shift], 1):
+                yield task, repeat, mode, order
 
 
 def main():
@@ -31,9 +32,10 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--clones", type=Path)
     parser.add_argument("--pmap", type=Path)
+    parser.add_argument("--batch", action="store_true", help="Follow up the batch trial with grouped actions")
     args = parser.parse_args()
-    jobs = list(plan())
-    slots = [args.output / f"{c['task']}-{r}-focused" for c, r, _, _ in jobs]
+    jobs = list(plan(args.batch))
+    slots = [args.output / f"{c['task']}-{r}-{mode}" for c, r, mode, _ in jobs]
     if args.action == "stage":
         if not args.clones or not args.pmap or not args.pmap.is_absolute():
             parser.error("stage needs --clones and an absolute --pmap")
@@ -53,7 +55,7 @@ def main():
             parser.error("grade needs --clones")
         rows = []
         for slot, (case, *_) in zip(slots, jobs):
-            rows.append(grade(slot, args.clones, case, compact=True))
+            rows.append(grade(slot, args.clones, case, compact=not args.batch, batch=args.batch))
             print(slot.name, rows[-1]["success"], file=sys.stderr)
         print(json.dumps(rows, indent=2, allow_nan=False))
 

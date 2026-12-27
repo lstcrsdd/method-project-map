@@ -50,6 +50,15 @@ After editing, ./check runs the same tests plus git diff --check and shows a sho
 tracked diff in one call. Inspect that output before requesting extra commands.
 Use ./.check-full for full test diagnostics."""
 
+GROUPED = """
+Reuse the supplied definitions. Group independent searches and reads in the same agent
+tool call, using parallel commands when useful. For locations try rg -n -o 'name|other'.
+Read focused ranges together via ./pmap bundle path:START-END path:START-END ...
+(also accepts mapped file or symbol IDs, 8000 characters total). Expand as needed.
+Before finishing, check the change against each requirement and edge case. Add local
+probes if needed, using python3 or node. ./check already includes git diff --check
+and a tracked diff. Use ./.check-full for full test diagnostics."""
+
 
 def modes(adaptive=False, compact=False, batch=False):
     if batch:
@@ -89,11 +98,13 @@ def stage(job, output, clones, pmap, *, compact=False):
     instructions = BASE if mode == "baseline" else MAPPED
     if compact:
         instructions += "\nRun ./check as a standalone command. A local Git snapshot is available for diffs."
-    if mode in ("compact", "focused", "batch"):
-        instructions += {"compact": COMPACT, "focused": FOCUSED, "batch": BATCH}[mode]
+    guidance = {"compact": COMPACT, "focused": FOCUSED, "batch": BATCH, "grouped": GROUPED}
+    review = mode in ("batch", "grouped")
+    if mode in guidance:
+        instructions += guidance[mode]
         check = folder / "check"
         check.rename(folder / ".check-full")
-        flags = " --review" if mode == "batch" else ""
+        flags = " --review" if review else ""
         check.write_text(f"#!/bin/sh\nexec ./pmap run-tests{flags} -- ./.check-full\n", encoding="utf-8")
         check.chmod(0o755)
     prompt = COMMON + instructions + "\n\n" + case["prompt"]
@@ -106,7 +117,7 @@ def stage(job, output, clones, pmap, *, compact=False):
         # Route solely from the public symptom. Never use task labels or hidden paths.
         options = (["--task", case["prompt"], "--max-chars", "2000"] if mode != "map"
                    else ["--max-chars", "8000"])
-        if mode == "batch":
+        if review:
             options = ["--task", case["prompt"], "--with-source", "--max-chars", "4000"]
         overview = subprocess.check_output(["./pmap", "context", ".", *options], cwd=folder, text=True)
         prompt += "\n\nProject Map overview\n" + overview
