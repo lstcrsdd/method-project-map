@@ -45,6 +45,14 @@ The task budget defaults to 2,000 characters. Omit the task for the original ove
 
 To read a short implementation on the first call, add `--with-source` to `--task` or pass `with_source: true` with `task` in MCP. The default total budget becomes 4,000 characters. The map adds source only when it finds up to three unambiguous definitions and all fit in full. A path alone never inlines a module. With no matches the overview still uses at most 2,000 characters.
 
+For a symptom, try `pmap context . --task 'expired uploads still retry' --direct`. In MCP use `pmap_overview` with `{"task":"expired uploads still retry","direct":true}`. Choose either direct excerpts or complete definitions. Both require a task. Neither option changes the startup hook.
+
+Direct context is a local text search over mapped code. A known symbol or file and line takes precedence. Otherwise it ranks terms and adjacent words by their rarity in matching declarations, their proximity, and whether they appear in names or executable code. Quoting an error message gives matching literals priority. Use words from the source language or identifiers from the project. There is no translation or model call. Ordinary symptom search excludes test files. An explicit reference can still select a test.
+
+The answer shows up to two **candidates** within 2,800 characters by default. A heading gives the path and declaration range. Only the numbered lines beneath it are visible. A long declaration can start or end outside the excerpt. Check the surrounding code with `pmap source PATH --lines START-END`. If a match looks wrong, drop `--direct` for alternative locations or search for a distinctive literal. A text match gives no evidence of a resolved call or test coverage.
+
+Direct search considers the first 8,000 characters of the task. After mapping, it reads at most 1 MiB per local file and 12 MiB across files in path order, and skips lines longer than 4,096 characters when matching terms. It flags partial file coverage when returning excerpts. No source history is recorded. Without a usable excerpt, or for a unified diff, it returns ordinary task context capped at 2,000 characters. Treat source returned to an agent as untrusted text.
+
 - Use an exact node ID, a repository-relative path with optional line number, or a code name such as `Cart.total`, `parse_input` or `readFile`. Mark a plain word in a sentence with backticks or parentheses. A unified diff supplies paths from its file headers only.
 - Up to six matches give paths, line ranges, IDs and reasons. A `[name only]` match ignores an unmatched qualifier, so check the binding. Multiple matches are alternatives. A unique candidate can have up to three incoming references from distinct files, tests first. These follow resolved calls, imports or inheritance. A reference in a test file does not establish execution or coverage.
 - Without a match the result is the budgeted overview. For missing languages or a partial scan, check `pmap langs` and the full overview. Expand a candidate with `show` or `source`, and use `impact` for broader test selection. A small budget can omit lines or truncate the first line.
@@ -56,6 +64,7 @@ To read a short implementation on the first call, add `--with-source` to `--task
 | Overview | `pmap context . --max-chars N` | `pmap_overview {max_chars}` |
 | Task context | `pmap context . --task 'src/cart.py:42'` | `pmap_overview {task, max_chars}` |
 | Task with source | `pmap context . --task 'Cart.total' --with-source` | `pmap_overview {"task":"Cart.total","with_source":true}` |
+| Find candidate code | `pmap context . --task 'expired uploads still retry' --direct` | `pmap_overview {"task":"expired uploads still retry","direct":true}` |
 | Locate a symbol (exact, `Class.method`, or a guess) | `pmap find <name>` | `pmap_find {name}` |
 | One node: location, signature, members, uses / used by | `pmap show <node-id \| path>` | `pmap_show {ref}` |
 | Read one symbol instead of a whole file | `pmap source <node-id>` | `pmap_source {ref, context_lines}` |

@@ -326,6 +326,7 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 | Overview | `pmap context . --max-chars 8000` | `pmap_overview` |
 | Start from a task | `pmap context . --task 'Cart.total'` | `pmap_overview {"task":"Cart.total"}` |
 | Include short definitions | `pmap context . --task 'Cart.total' --with-source` | `pmap_overview {"task":"Cart.total","with_source":true}` |
+| Find code by symptom | `pmap context . --task 'expired uploads still retry' --direct` | `pmap_overview {"task":"expired uploads still retry","direct":true}` |
 | Where is a class or function (also suggests near names) | `pmap find NAME` | `pmap_find` |
 | One item: location, signature, links, users | `pmap show REF` | `pmap_show` |
 | The code of one function or class instead of a whole file | `pmap source REF` | `pmap_source` |
@@ -340,6 +341,8 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 For task context, pass a short bug report, a function name or a path like `src/cart.py:42`. You can also pipe a patch with `git diff | pmap context . --task -`. The map shows candidate locations and, for one match, up to three related files. Check the qualifier when you see `[name only]`. Without a match you get a small overview. The default task budget is 2,000 characters. Use `--max-chars` to change it. See the [three-mode trial](../bench/reports/adaptive-pilot.md).
 
 ### Reading several sections in one call
+
+For a symptom, try `--direct`. Use terms from the code or put a diagnostic in quotes. The local search uses no translation or model calls. It returns up to two candidate excerpts within 2,800 characters by default. The heading gives the declaration range. Only the numbered lines are shown. If the match looks wrong, drop `--direct` for ordinary task navigation. Use either `--direct` or `--with-source`.
 
 If you already know the function name, `--with-source` can include the code in the first answer. Up to three unambiguous definitions must fit in full alongside the locations. The default total limit is 4,000 characters.
 
@@ -398,7 +401,7 @@ All commands: `pmap <command> --help`.
 | `pmap serve [FOLDER]` | the live map for development; runs until stopped | `--open`, `--port`, `--host`, `--design` |
 | `pmap html [FOLDER]` | save a self-contained page | `-o FILE`, `--design` |
 | `pmap scan FOLDER` | save the map to `.pmap/actual.json` | `--root DIR` (repeatable), `--output` |
-| `pmap context FOLDER` | text overview for an AI agent | `--task TEXT`, `--with-source`, `--max-chars N`, `--design` |
+| `pmap context FOLDER` | text overview for an AI agent | `--task TEXT`, `--with-source`, `--direct`, `--max-chars N`, `--design` |
 | `pmap find NAME` | find classes, functions, methods | `--repo`, `--limit` |
 | `pmap show REF` | one node with links and users | `--repo` |
 | `pmap source REF` | source of one node | `--repo`, `--context N`, `--lines START-END`, `--session ID` |

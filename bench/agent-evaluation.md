@@ -186,3 +186,45 @@ python3 bench/batch_metrics.py "$out/attempts.json" --followup "$out/grouped.jso
 - `bundle_calls` counts explicit bundle invocations in shell command text. `review_calls` counts standalone checks that returned the combined status header. The two Git subprocesses inside a review are invisible to the agent command counter. `check_only_chars` now includes review output where present.
 - The initial overview is part of the prompt. Its preparation contributes to elapsed time. Only follow-up calls by the agent contribute to the tool counts. Both call and command ratios use all attempts divided by verified fixes, with the same task bootstrap as the token ratios. Raw totals also show the number of calls for a fixed number of attempts.
 - The [offline replay](batch_replay.py) deliberately requests overlapping ranges around the first changed hunk and pairs the parent failure log with the upstream production diff. It checks line preservation and visibility of failure names at the default budgets. These inputs are never used to orient the agent.
+
+## Reproducing the direct context trial
+
+This [trial](reports/direct-pilot.md) uses [six new upstream fixes](direct_tasks.json) in six repositories. It compares ordinary search, compact navigation and direct source context. All three receive the same reminder to use the suite's interpreter for additional Python checks. Compact and direct have the same test wrapper, available commands and instructions. Only the initial map response changes. Compact gets the 2,000-character task overview. Direct gets candidate code with a 2,800-character budget. Both modes can use the same local CLI after the first response.
+
+Score the [54 primary rows](reports/direct-pilot.json) and optionally the [18 follow-up rows](reports/direct-followup.json) using only the standard library. The [tool counts](#counting-agent-calls) and token accounting follow the previous trial.
+
+```sh
+python3 bench/batch_metrics.py bench/reports/direct-pilot.json --direct
+python3 bench/batch_metrics.py bench/reports/direct-pilot.json --direct --followup bench/reports/direct-followup.json
+```
+
+For fresh attempts follow the runtime and isolation instructions above. Provide Git clones named `click`, `nanostores`, `packaging`, `humanize`, `commander.js` and `attrs`. Set `pmap` to an absolute launcher path for the [original direct ranking](https://github.com/lstcrsdd/method-project-map/tree/2de8516ef2c24f084e030228cb3db0742dae37f8) and `ranked_pmap` for the [revised ranking](https://github.com/lstcrsdd/method-project-map/tree/3016d6274af0ed61002ada03952d275000336abe). Both use the same optional language grammars. Run the current harness from the repository root.
+
+```sh
+set -e
+out=$(mktemp -d)
+python3 bench/real_fixes.py "$clones" "$out/controls" --direct
+python3 bench/pilot_agent.py stage "$out/run" --direct --clones "$clones" --pmap "$pmap"
+python3 bench/compact_followup.py stage "$out/ranked" --direct --clones "$clones" --pmap "$ranked_pmap"
+python3 -m bench.direct_replay "$clones" "$out/run" --ranked "$out/ranked"
+```
+
+The [replay](direct_replay.py) looks at the changed paths and zero-context diff only after the responses are generated. A hunk counts when at least one printed line intersects its range on the parent. For a pure insertion, either adjacent parent line counts. A heading or declaration range alone never counts as visible code. This diagnostic does not establish that the agent used the snippet or that the upstream patch is the only correct fix.
+
+For the additional historical check, include a `structlog` clone and use a Python environment with the optional grammars. Run `python3 -m bench.direct_replay "$clones" --history`. This compares the shipped `--with-source` and `--direct` defaults on 18 previous task prompts and clean parent trees. It does not launch agents.
+
+After reviewing staging, the next block **launches 54 Codex sessions**. The primary comparison is direct versus search. The compact arm isolates the effect of replacing the first response.
+
+```sh
+python3 bench/pilot_agent.py launch "$out/run" --direct
+python3 bench/grade_pilot.py "$clones" "$out/run" --direct > "$out/attempts.json"
+python3 bench/batch_metrics.py "$out/attempts.json" --direct
+```
+
+The optional follow-up **launches 18 further sessions** on the same tasks. It uses the revised ranker, the same prompt and budget, and three concurrent tasks per batch. These later runs were designed after inspecting missed source regions. The scorer keeps them separate and reuses the initial controls.
+
+```sh
+python3 bench/compact_followup.py launch "$out/ranked" --direct
+python3 bench/compact_followup.py grade "$out/ranked" --direct --clones "$clones" > "$out/ranked.json"
+python3 bench/batch_metrics.py "$out/attempts.json" --direct --followup "$out/ranked.json"
+```
