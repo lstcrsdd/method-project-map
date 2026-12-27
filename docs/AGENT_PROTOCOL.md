@@ -58,6 +58,8 @@ In symbol mode each hop is one resolved edge, even within a file. Without explic
 
 Hybrid mode accepts the same names or IDs as symbol mode. Use only one of `hybrid` and `symbols`. A hybrid list is a suggested starting point. The CLI's `--hybrid --json` keeps `test_candidates` and `additional_tests` separate and explains both in `test_reasons`. Avoid treating absence from either list as evidence that a test can be skipped.
 
+Add `--include-additional` or MCP `include_additional: true` to show the second tier. A `name_hint` only changes the priority of a test with an existing dependency path. It cannot establish a call. If `next_test_depth` is present, repeat with that depth for tests just outside the original range.
+
 For deleted or moved sources the Git report includes former dependencies. The paths and line numbers in that section refer to the displayed commit. Check the current source before making a change. A coverage warning means the result may be incomplete.
 
 The MCP tools take an optional `repo`. It defaults to `$PMAP_REPO`, then `$CLAUDE_PROJECT_DIR`, then the server's working directory. Pass it explicitly when the server's working directory is not the project, as with Codex plugins.

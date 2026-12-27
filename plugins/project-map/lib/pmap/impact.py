@@ -81,6 +81,11 @@ def impact(actual: ActualMap, paths: list[str], depth: int = 2, *, symbol_ids: s
         "missing_grammars": sorted(lang for lang, info in actual.languages.items() if not info.get("mapped")),
         "scan_errors": [e.path for e in actual.errors],
     }
+    if not focused and not report["test_candidates"]:
+        # Look only at the frontier. Never put an out-of-depth test in the list.
+        if any(is_test_path(user) for path, steps in distance.items() if steps == depth
+               for user in incoming.get(path, ())):
+            report["next_test_depth"] = depth + 1
     if focused:
         nodes = {n.id: n for n in actual.nodes}
         report["symbols"] = [{"id": key, "path": locations[key], "line": nodes[key].location.line_start}
@@ -113,14 +118,17 @@ def _historical(report: dict, current: set[str], commit: str, old: dict, removed
     report["unmapped"] = sorted(set(report["unmapped"]) - set(old["changed"]))
     surviving = [item for item in old["dependents"] if item["path"] in current]
     report["test_candidates"] = _rank_tests(report["changed"], report["dependents"] + surviving)
+    if report["test_candidates"]:
+        report.pop("next_test_depth", None)
 
 
 def _symbol_changes(actual: ActualMap, root: Path, commit: str, changed: list[str],
-                    removed: list[str], depth: int, hybrid: bool = False) -> dict:
+                    removed: list[str], depth: int, hybrid: bool = False, *,
+                    end: str | None = None) -> dict:
     locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
     current = set(locations.values())
     paths = sorted(set(changed).intersection(current) | set(removed))
-    before, after = line_ranges(root, commit, paths) if commit else ({}, {})
+    before, after = line_ranges(root, commit, paths, end=end) if commit else ({}, {})
     # Untracked files have no Git patch. Treat every declaration there as new.
     whole = set(paths) - before.keys() - after.keys() - set(removed)
     ids, outside = touched(actual, after)
@@ -213,9 +221,11 @@ def review(actual: ActualMap, root: Path, paths: list[str] | None = None,
     return report
 
 
-def coverage_warnings(report: dict, limit: int = 30) -> list[str]:
+def coverage_warnings(report: dict, limit: int = 30, include_additional: bool = False) -> list[str]:
     warnings = []
-    if report.get("additional_tests"):
+    if report.get("next_test_depth"):
+        warnings.append(f"Test dependencies exist one step further. Try --depth {report['next_test_depth']}.")
+    if report.get("additional_tests") and not include_additional:
         warnings.append(f"{len(report['additional_tests'])} additional test file(s) in --json (additional_tests).")
     if report.get("outside_symbols"):
         hint = "file fallback" if "test_reasons" in report else "also review in file mode"
@@ -236,10 +246,13 @@ def _names(items: list[str], limit: int) -> str:
     return ", ".join(items[:limit]) + suffix
 
 
-def format_impact(report: dict, limit: int = 30, tests_only: bool = False) -> str:
+def format_impact(report: dict, limit: int = 30, tests_only: bool = False, include_additional: bool = False) -> str:
     """Keep agent output bounded. The CLI's JSON format retains all evidence."""
     if type(limit) is not int or limit < 1:
         raise ValueError("limit must be a positive integer")
+
+    if type(include_additional) is not bool or (include_additional and "additional_tests" not in report):
+        raise ValueError("include_additional requires hybrid mode and a boolean value")
 
     def dependencies(deps: list[dict]) -> None:
         label = "Dependent symbols" if "symbols" in report else "Dependent files"
@@ -284,5 +297,7 @@ def format_impact(report: dict, limit: int = 30, tests_only: bool = False) -> st
     if report["test_candidates"] or tests_only:
         label = "Priority tests" if "test_reasons" in report else "Test candidates"
         lines.append(label + ": " + (_names(report["test_candidates"], limit) or "none found"))
-    lines.extend(coverage_warnings(report, limit))
+    if include_additional and report["additional_tests"]:
+        lines.append("Additional tests: " + _names(report["additional_tests"], limit))
+    lines.extend(coverage_warnings(report, limit, include_additional))
     return "\n".join(lines) + "\n"

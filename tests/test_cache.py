@@ -37,6 +37,34 @@ class TestSnapshots(unittest.TestCase):
             self.assertIn("start", self.server.find({"name": "start"}))
             self.assertEqual(self.path.read_text(), bad)
 
+    @needs("javascript")
+    def test_snapshot_from_older_scanner_is_rebuilt_in_memory(self):
+        (self.root / "index.js").write_text("module.exports = {};")
+        self.server.scan({})
+        old = read_snapshot(self.path)
+        old.scanner_version = "0.1.0"
+        write_snapshot(self.path, old.to_dict())
+        self.assertFalse(is_map_fresh(self.root, old))
+        self.assertNotEqual(load_map(self.root, warn=False).scanner_version, old.scanner_version)
+        self.assertEqual(read_snapshot(self.path).scanner_version, old.scanner_version)
+
+    @needs("javascript")
+    def test_root_main_change_refreshes_require(self):
+        (self.root / "test").mkdir()
+        (self.root / "test/entry.js").write_text("require('..');")
+        (self.root / "test/esm.mjs").write_text("import '../';")
+        (self.root / "index.js").write_text("module.exports = {};")
+        (self.root / "other.js").write_text("module.exports = {};")
+        self.server.scan({})
+        saved = self.server.cache.get(self.root)
+        self.assertTrue(is_map_fresh(self.root, saved))
+        (self.root / "package.json").write_text('{"main":"other.js"}')
+        self.assertFalse(is_map_fresh(self.root, saved))
+        new = self.server.cache.get(self.root)
+        self.assertEqual([e.to_id for e in new.edges if e.kind == "imports" and e.confidence == "resolved"],
+                         ["mod:other.js"])
+        self.assertTrue(is_map_fresh(self.root, new))
+
     def test_failed_write_preserves_previous_snapshot(self):
         before = self.path.read_bytes()
         with patch.object(Path, "replace", side_effect=OSError("write failed")):

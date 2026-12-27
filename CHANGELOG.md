@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- [Replayed 283 changes across eight external projects](bench/reports/impact-external.md). File analysis remains the default. On 123 held-out changes the hybrid shortlist reduced suggestions by 38% but moved 16 co-edited tests to the second tier.
+- Add `--include-additional` to `impact --hybrid --tests-only` for both tiers in priority order. MCP accepts `include_additional: true`. Hybrid mode now also considers the nearest file paths made up of calls or inheritance, and uses test names to promote existing candidates.
+- Suggest a larger depth when no tests are in range and one more step reaches a test. Keep out-of-range tests out of the list.
+- Track literal CommonJS dependencies through `module.exports = require(...)` and package-root imports such as `require('..')`. Recheck cached JS maps when the scanner version or the root entry changes.
+
 ## 0.10.0
 
 - `pmap impact --hybrid --tests-only` combines declaration and file evidence for Git edits or named symbols. It keeps edited tests, resolved callers and nearby tests for changes with weak symbol evidence. The default file mode and `--symbols` remain available.

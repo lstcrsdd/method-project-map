@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from pmap import __version__
 from pmap.models import ActualMap, ActualNode
 from pmap.scanner import compute_file_hash, discover_python_files, is_ignored, load_ignore_patterns
 
@@ -117,9 +118,25 @@ def find_unscanned_files(repo_root: str | Path, actual: ActualMap) -> list[str]:
     return _inventory(Path(repo_root).resolve(), actual)[0]
 
 
+def _entry_changed(root: Path, actual: ActualMap) -> bool:
+    """A package.json edit can redirect require('..') without changing JS files."""
+    from pmap.langs.resolve import COMMONJS_ROOT, commonjs_entry
+
+    entries = {e.to_id.removeprefix("mod:") if e.confidence == "resolved" else None
+               for e in actual.edges if e.source == COMMONJS_ROOT}
+    if not entries:
+        return False
+    current = commonjs_entry(root, {n.location.path for n in actual.nodes if n.location})
+    return entries != {current}
+
+
 def is_map_fresh(repo_root: str | Path, actual: ActualMap) -> bool:
     """Check the file set in both directions, including removed parse failures and new ignores."""
+    # Older JS maps may lack links at CommonJS package boundaries.
     root = Path(repo_root).resolve()
+    if {"javascript", "typescript"}.intersection(actual.languages):
+        if actual.scanner_version != __version__ or _entry_changed(root, actual):
+            return False
     unscanned, changed = _inventory(root, actual)
     return not changed and not unscanned and not check_stale_nodes(root, actual)
 

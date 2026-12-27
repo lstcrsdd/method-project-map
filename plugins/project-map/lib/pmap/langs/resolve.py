@@ -259,13 +259,14 @@ class Resolver:
     # ================================================================== edges
 
     def edge(self, src: str, dst: str, kind: str, confidence: str, path: str, line: int, facts: FileFacts,
-             target: Optional[str] = None, candidates: Optional[List[str]] = None, type_only: bool = False) -> None:
-        key = (src, dst, kind, line, type_only)
+             target: Optional[str] = None, candidates: Optional[List[str]] = None, type_only: bool = False,
+             source: Optional[str] = None) -> None:
+        key = (src, dst, kind, line, type_only, source)
         if key in self._edge_keys:
             return
         self._edge_keys.add(key)
         self.edges.append(ActualEdge(from_id=src, to_id=dst, kind=kind, confidence=confidence,
-                                     source=f"tree-sitter-{facts.language}", target_symbol=target,
+                                     source=source or f"tree-sitter-{facts.language}", target_symbol=target,
                                      location=EdgeLocation(path, line), candidates=candidates, type_only=type_only))
 
     def external(self, name: str) -> str:
@@ -529,10 +530,12 @@ class _FileEnv:
                     imp.target)
 
     def _imports_js(self, imp: Import) -> None:
-        target_rel = self.r.js.resolve(self.f.rel_path, imp.target)
+        package_root = imp.commonjs and _at_package_root(self.f.rel_path, imp.target)
+        source = COMMONJS_ROOT if package_root else None
+        target_rel = self.r.js.resolve(self.f.rel_path, imp.target, imp.commonjs)
         if target_rel is not None:
             self.r.edge(self.mod_id, f"mod:{target_rel}", "imports", "resolved", self.f.rel_path, imp.line, self.f,
-                        imp.target, type_only=imp.type_only)
+                        imp.target, type_only=imp.type_only, source=source)
             if imp.reexport:
                 return
             if imp.default:
@@ -544,7 +547,7 @@ class _FileEnv:
             return
         if self.r.js.is_relative(imp.target):
             self.r.edge(self.mod_id, f"unresolved:import:{imp.target}", "imports", "unresolved", self.f.rel_path,
-                        imp.line, self.f, imp.target)
+                        imp.line, self.f, imp.target, source=source)
             return
         ext = self.r.external(_npm_package(imp.target))
         self.r.edge(self.mod_id, ext, "imports", "resolved", self.f.rel_path, imp.line, self.f, imp.target,
@@ -1095,10 +1098,44 @@ def _nested(r: Resolver, cls: str) -> List[str]:
 # ====================================================================== JS / TS module resolution
 
 
+# Keep the resolver's provenance in the map so a manifest edit can invalidate
+# root require() calls without treating ESM directory imports as CommonJS.
+COMMONJS_ROOT = "tree-sitter-commonjs-root"
+
+
+def _at_package_root(from_rel: str, spec: str) -> bool:
+    return spec.startswith(".") and posixpath.normpath(posixpath.join(posixpath.dirname(from_rel), spec)) == "."
+
+
+def commonjs_entry(root: Path, rels: Set[str]) -> Optional[str]:
+    """Resolve a CommonJS directory import at the project root, e.g. require('..')."""
+    try:
+        manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        manifest = {}
+    except (ValueError, OSError):
+        return None
+    if not isinstance(manifest, dict):
+        return None
+    main = manifest.get("main")
+    if not main:
+        return "index.js" if "index.js" in rels else None
+    if not isinstance(main, str):
+        return None
+    path = posixpath.normpath(main)
+    if path == ".":
+        return "index.js" if "index.js" in rels else None
+    for candidate in (path, path + ".js", path + "/index.js"):
+        if candidate in rels and candidate.endswith((".js", ".cjs", ".mjs")):
+            return candidate
+    return None
+
+
 class _JsModules:
     def __init__(self, root: Path, rels: Set[str]) -> None:
         self.root = root
         self.rels = rels
+        self.root_entry = commonjs_entry(root, rels)
         self.configs = _tsconfigs(root)  # dir -> (baseUrl dir, paths)
         self.workspaces = _workspace_packages(root)  # package name -> dir
         self._export_cache: Dict[Tuple[str, str], Optional[Target]] = {}
@@ -1107,9 +1144,11 @@ class _JsModules:
     def is_relative(spec: str) -> bool:
         return spec.startswith(".") or spec.startswith("/")
 
-    def resolve(self, from_rel: str, spec: str) -> Optional[str]:
+    def resolve(self, from_rel: str, spec: str, commonjs: bool = False) -> Optional[str]:
         base_dir = posixpath.dirname(from_rel)
         if self.is_relative(spec):
+            if commonjs and _at_package_root(from_rel, spec):
+                return self.root_entry
             return self._file(posixpath.normpath(posixpath.join(base_dir, spec)) if not spec.startswith("/") else spec.lstrip("/"))
         config = self._config_for(base_dir)
         if config is not None:
@@ -1197,7 +1236,7 @@ class _JsModules:
                     return ("sym", decl.node_id)
             if local in imported:
                 imp, orig = imported[local]
-                target = self.resolve(rel, imp.target)
+                target = self.resolve(rel, imp.target, imp.commonjs)
                 if target is None:
                     return ("ext", r.external(_npm_package(imp.target))) if not self.is_relative(imp.target) else None
                 return ("mod", target) if orig == "*" else self.lookup_export(r, target, orig, guard)
@@ -1218,7 +1257,7 @@ class _JsModules:
         for imp in facts.imports:
             if not imp.reexport:
                 continue
-            target = self.resolve(rel, imp.target)
+            target = self.resolve(rel, imp.target, imp.commonjs)
             if target is None:
                 continue
             for orig, exported in imp.names:
@@ -1228,7 +1267,7 @@ class _JsModules:
                 return ("mod", target)
         for imp in facts.imports:  # export * from "./x"
             if imp.reexport and imp.wildcard and name != "default":
-                target = self.resolve(rel, imp.target)
+                target = self.resolve(rel, imp.target, imp.commonjs)
                 if target is not None:
                     found = self.lookup_export(r, target, name, guard)
                     if found is not None:
@@ -1281,7 +1320,8 @@ def _workspace_packages(root: Path) -> Dict[str, str]:
     out = {}
     for path in _project_files(root, ("package.json",)):
         try:
-            name = json.loads(path.read_text(encoding="utf-8", errors="replace")).get("name")
+            manifest = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+            name = manifest.get("name") if isinstance(manifest, dict) else None
         except (ValueError, OSError):
             continue
         if isinstance(name, str) and name:

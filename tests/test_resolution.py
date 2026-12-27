@@ -15,11 +15,13 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from pmap.impact import impact
 from pmap.models import ActualEdge, ActualMap, DesignMap
 from pmap.reflexion import check_reflexion
 from pmap.scanner import ProjectScanner
 from pmap.stale import find_unscanned_files, is_map_fresh
 from pmap.yaml_loader import validate_pmf_document
+from tests.test_langs import needs
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT_DIR / "spec" / "pmf-v0.schema.json"
@@ -147,6 +149,32 @@ class ResolutionTestCase(unittest.TestCase):
             f"{prefix}app/web/__init__.py": "",
             f"{prefix}app/web/views.py": VIEWS_PY,
         })
+
+
+@needs("javascript")
+class TestCommonJSEntry(ResolutionTestCase):
+    def test_package_entry_and_forwarded_require(self):
+        actual = ProjectScanner().scan_repository(ROOT_DIR / "tests/fixtures/langs/js_entry")
+        imports = {(e.from_id, e.to_id): e.confidence for e in actual.edges if e.kind == "imports"}
+        self.assertEqual(imports[("mod:test/entry.js", "mod:index.js")], "resolved")
+        self.assertEqual(imports[("mod:index.js", "mod:lib/app.js")], "resolved")
+        self.assertEqual(imports[("mod:lib/app.js", "mod:lib/handler.js")], "resolved")
+        result = impact(actual, ["lib/handler.js"])
+        self.assertEqual(result["test_candidates"], [])
+        self.assertEqual(result["next_test_depth"], 3)
+        self.assertEqual(impact(actual, ["lib/handler.js"], 3)["test_candidates"], ["test/entry.js"])
+
+    def test_explicit_main_precedes_index(self):
+        actual = self.scan({"test/demo.js": "const lib = require('..');", "index.js": "",
+                            "package.json": '{"main":"./src/root"}', "src/root.js": ""})
+        self.assertEqual([(e.to_id, e.confidence) for e in actual.edges if e.kind == "imports"],
+                         [("mod:src/root.js", "resolved")])
+
+    def test_unknown_main_and_dynamic_require_never_guessed(self):
+        actual = self.scan({"test/demo.js": "require('..');", "index.js": "module.exports = require(name);",
+                            "package.json": '{"main":"../other.js"}', "other.js": ""})
+        self.assertEqual([(e.to_id, e.confidence) for e in actual.edges if e.kind == "imports"],
+                         [("unresolved:import:..", "unresolved")])
 
 
 class TestNoFalseResolved(ResolutionTestCase):

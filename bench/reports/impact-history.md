@@ -1,5 +1,7 @@
 # Which tests would the map suggest before a change?
 
+See the [external evaluation](impact-external.md) for a two-sided replay and a held-out sample. The self-replay below uses only the parent side.
+
 Run this command from the project root with the repository history available. Python 3.9+ and Git are sufficient.
 
 ```bash

@@ -95,11 +95,16 @@ def _write_batch(root: Path, dest: Path, batch: list[tuple[Path, bytes, int]]) -
         pos = end + 1
 
 
-def revision_map(root: Path, commit: str, import_roots: list[str] | None = None) -> ActualMap:
-    """Scan raw regular files from an already resolved commit, using that revision's ignore rules."""
+def revision_map(root: Path, commit: str, import_roots: list[str] | None = None, *,
+                 overlay: tuple[str, set[str]] | None = None) -> ActualMap:
+    """Scan regular blobs, optionally replacing selected paths from a second pinned tree."""
     with tempfile.TemporaryDirectory(prefix="pmap-history-") as tmp:
         dest = Path(tmp)
         entries = list(_sources(root, commit))
+        if overlay is not None:
+            end, paths = overlay
+            entries = [e for e in entries if e[0].as_posix() not in paths]
+            entries.extend(e for e in _sources(root, end) if e[0].as_posix() in paths)
         ignore = []
         total = 0
         for entry in entries:

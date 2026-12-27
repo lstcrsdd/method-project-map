@@ -318,7 +318,7 @@ class _Extractor:
     # ---------------------------------------------------------------- CommonJS
 
     def require_binding(self, name_node, call) -> None:
-        imp = Import(line=line_of(call), target=_require_target(self, call))
+        imp = Import(line=line_of(call), target=_require_target(self, call), commonjs=True)
         if name_node.type == "identifier":
             imp.alias = self.t(name_node)
         elif name_node.type == "object_pattern":
@@ -334,7 +334,7 @@ class _Extractor:
     def requires(self, node) -> None:
         expr = node.named_children[0] if node.named_children else None
         if expr is not None and _is_require(self, expr):
-            self.facts.imports.append(Import(line=line_of(expr), target=_require_target(self, expr)))
+            self.facts.imports.append(Import(line=line_of(expr), target=_require_target(self, expr), commonjs=True))
 
     def commonjs_exports(self, node) -> None:
         expr = node.named_children[0] if node.named_children else None
@@ -343,7 +343,11 @@ class _Extractor:
         left, right = expr.child_by_field_name("left"), expr.child_by_field_name("right")
         target = self.t(left)
         if target == "module.exports" and right is not None:
-            if right.type == "identifier":
+            if _is_require(self, right):
+                # Record the dependency, without inventing calls or named exports.
+                self.facts.imports.append(Import(line=line_of(right), target=_require_target(self, right),
+                                                 commonjs=True))
+            elif right.type == "identifier":
                 self.facts.default_name = self.t(right)
             elif right.type == "object":
                 for prop in right.named_children:
