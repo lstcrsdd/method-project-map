@@ -221,6 +221,30 @@ def _excerpt(hit, budget):
     return title + "".join(line(i) for i in range(lo, hi + 1))
 
 
+def _alternatives(ranked, shown, budget):
+    """Offer up to three other plausible files without reserving space from the excerpts."""
+    first = ranked[0][0]
+    label = "Other candidates:\n"
+    room = min(180, budget) - len(label)
+    paths = []
+    seen = set(shown)
+    for score, hit in ranked[1:]:
+        if score[0] != first[0] or (not first[0] and score[1] < first[1] / 2):
+            break
+        path = hit.node.location.path
+        if path in seen:
+            continue
+        seen.add(path)
+        line = f"{path}:{hit.anchor}\n"
+        if len(line) > room:
+            continue
+        paths.append(line)
+        room -= len(line)
+        if len(paths) == 3:
+            break
+    return label + "".join(paths) if paths else ""
+
+
 def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, design=None) -> str:
     """Return candidate code or fall back to ordinary task navigation when evidence is weak."""
     if not isinstance(task, str) or not task.strip() or type(max_chars) is not int or max_chars < 1:
@@ -231,12 +255,15 @@ def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, 
         hits.sort(key=lambda hit: hit.node.id)
         ranked = sorted(((_rank(h, weights), h) for h in hits), key=lambda pair: pair[0], reverse=True)
         if ranked:
-            header = "Candidate code (verify). Ranges mark definitions. Numbered lines may be excerpts.\n"
+            title = "Candidate code (verify). "
+            warning = ""
             if partial or actual.errors or any(not v.get("mapped") for v in actual.languages.values()):
-                header += "Incomplete search.\n"
+                warning = "Incomplete search.\n"
+            header = title + "Ranges mark definitions. Numbered lines may be excerpts.\n" + warning
             first, primary = ranked[0]
             text = _excerpt(primary, max_chars - len(header))
             if text:
+                shown = {primary.node.location.path}
                 for score, hit in ranked[1:]:
                     # Keep extra excerpts for near ties or multiple explicit references.
                     if score[0] != first[0] or (not primary.reason and score[1] < first[1] * 0.9):
@@ -246,7 +273,15 @@ def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, 
                         continue
                     left = max_chars - len(header) - len(text)
                     if left >= 400:
-                        text += _excerpt(hit, left)
+                        extra = _excerpt(hit, left)
+                        if extra:
+                            text += extra
+                            shown.add(b.path)
                     break
+                # Shorten the heading first. Never evict a numbered line for a hint.
+                short = title + "Excerpts.\n" + warning
+                alternatives = _alternatives(ranked, shown, max_chars - len(short) - len(text))
+                if alternatives:
+                    return short + text + alternatives
                 return header + text
     return format_task_context(actual, task, min(max_chars, 2000), design=design)
