@@ -24,7 +24,7 @@ Use plain text search as well when a symptom names literal strings, config keys 
 - When you already know several locations, you can group independent reads in one call with `pmap bundle src/cart.py:40-68 tests/test_cart.py:10-22` or MCP `pmap_bundle` with a `refs` array. Use focused ranges or symbol IDs within 8,000 characters total. Expand any truncated section you need. A bundle has no session history.
 - When you need locations, try `rg -n -o 'name|other'` and then read the relevant range once. Use `pmap source path/to/file.py --lines 40-68 --session TASK_ID` or MCP `pmap_source` with `ref`, `lines` and `session`. Pick a fresh ID for this task and reuse it across reads. Omit the session if earlier output was lost. After edits, start with `git diff -U0` and expand when context matters.
 - For a noisy test command you would already run, use `pmap run-tests -- python -m pytest -q` or `pmap run-tests -- node --test --test-reporter=spec`. The process exit code is authoritative. Check skipped tests and warnings. For full diagnostics run the command directly or use `--log NEW_FILE` before `--` to keep a private copy. Avoid saving sensitive logs in the repository.
-- To review tracked edits and tests together, use `pmap run-tests --review -- python -m pytest -q`. Inspect the test status, Git whitespace check and short diff against HEAD. Check untracked files separately and probe required edge cases the suite misses.
+- To review tracked edits and tests together, use `pmap run-tests --review -- python -m pytest -q`. Inspect the test status, Git whitespace check and short diff against HEAD. Check untracked files separately. For edge cases the suite misses, run focused probes with the same interpreter and environment as the suite.
 
 ## Trust rules
 
