@@ -1,0 +1,170 @@
+[
+  {
+    "project": "encode/httpx",
+    "rev": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+    "prompt": "In an except httpx.HTTPError as exc block I read exc.request.url. Locate the public getter signature for httpx.HTTPError.request.",
+    "path": "httpx/_exceptions.py",
+    "start": 97,
+    "end": 97,
+    "name": "httpx.HTTPError.request",
+    "kind": "property",
+    "via": "httpx/__init__.py",
+    "typed": {
+      "complete": false,
+      "marked": false,
+      "chars": 539
+    },
+    "members": {
+      "complete": true,
+      "marked": true,
+      "chars": 119
+    }
+  },
+  {
+    "project": "encode/httpx",
+    "rev": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+    "prompt": "Given headers = httpx.Headers([(b'Custom', b'Example')]), I read headers.encoding. Locate the public getter signature for httpx.Headers.encoding.",
+    "path": "httpx/_models.py",
+    "start": 167,
+    "end": 167,
+    "name": "httpx.Headers.encoding",
+    "kind": "property",
+    "via": "httpx/__init__.py",
+    "typed": {
+      "complete": false,
+      "marked": false,
+      "chars": 415
+    },
+    "members": {
+      "complete": true,
+      "marked": true,
+      "chars": 350
+    }
+  },
+  {
+    "project": "encode/httpx",
+    "rev": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+    "prompt": "Given headers = httpx.Headers([('custom', 'example 1'), ('custom', 'example 2')]), I read headers.raw. Locate the public getter signature for httpx.Headers.raw.",
+    "path": "httpx/_models.py",
+    "start": 196,
+    "end": 196,
+    "name": "httpx.Headers.raw",
+    "kind": "property",
+    "via": "httpx/__init__.py",
+    "typed": {
+      "complete": false,
+      "marked": false,
+      "chars": 243
+    },
+    "members": {
+      "complete": true,
+      "marked": true,
+      "chars": 367
+    }
+  },
+  {
+    "project": "encode/httpx",
+    "rev": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+    "prompt": "Given proxy = httpx.Proxy('https://example.com'), I read proxy.raw_auth. Locate the public getter signature for httpx.Proxy.raw_auth.",
+    "path": "httpx/_config.py",
+    "start": 227,
+    "end": 227,
+    "name": "httpx.Proxy.raw_auth",
+    "kind": "property",
+    "via": "httpx/__init__.py",
+    "typed": {
+      "complete": false,
+      "marked": false,
+      "chars": 183
+    },
+    "members": {
+      "complete": true,
+      "marked": true,
+      "chars": 423
+    }
+  },
+  {
+    "project": "remeda/remeda",
+    "rev": "800d4e823054b7ee999bc8b7c061f65b6be5805a",
+    "prompt": "The first call returns a function. Which public overload makes this work with numbers?\n\nimport * as R from 'remeda'\nR.add(5)(10)",
+    "path": "packages/remeda/src/add.ts",
+    "start": 33,
+    "end": 33,
+    "name": "add",
+    "kind": "overload",
+    "via": "packages/remeda/src/index.ts",
+    "typed": {
+      "complete": false,
+      "marked": false,
+      "chars": 315
+    },
+    "members": {
+      "complete": true,
+      "marked": true,
+      "chars": 137
+    }
+  },
+  {
+    "project": "remeda/remeda",
+    "rev": "800d4e823054b7ee999bc8b7c061f65b6be5805a",
+    "prompt": "The returned object has an extra property. Which public overload gives it that type?\n\nimport * as R from 'remeda'\nR.addProp({ firstName: 'john' }, 'lastName', 'doe')",
+    "path": "packages/remeda/src/addProp.ts",
+    "start": 23,
+    "end": 27,
+    "name": "addProp",
+    "kind": "overload",
+    "via": "packages/remeda/src/index.ts",
+    "typed": {
+      "complete": false,
+      "marked": false,
+      "chars": 289
+    },
+    "members": {
+      "complete": true,
+      "marked": true,
+      "chars": 205
+    }
+  },
+  {
+    "project": "remeda/remeda",
+    "rev": "800d4e823054b7ee999bc8b7c061f65b6be5805a",
+    "prompt": "Passing just the predicates gives me a function I can reuse. Which public signature describes that call?\n\nimport * as R from 'remeda'\nconst fns = [(x: number) => x % 3 === 0, (x: number) => x % 4 === 0]\nR.allPass(fns)(12)",
+    "path": "packages/remeda/src/allPass.ts",
+    "start": 43,
+    "end": 43,
+    "name": "allPass",
+    "kind": "overload",
+    "via": "packages/remeda/src/index.ts",
+    "typed": {
+      "complete": false,
+      "marked": false,
+      "chars": 241
+    },
+    "members": {
+      "complete": true,
+      "marked": true,
+      "chars": 157
+    }
+  },
+  {
+    "project": "remeda/remeda",
+    "rev": "800d4e823054b7ee999bc8b7c061f65b6be5805a",
+    "prompt": "This returns a boolean directly. Where is the public signature for that form?\n\nimport * as R from 'remeda'\nconst fns = [(x: number) => x % 3 === 0, (x: number) => x % 4 === 0]\nR.anyPass(8, fns)",
+    "path": "packages/remeda/src/anyPass.ts",
+    "start": 26,
+    "end": 26,
+    "name": "anyPass",
+    "kind": "overload",
+    "via": "packages/remeda/src/index.ts",
+    "typed": {
+      "complete": false,
+      "marked": false,
+      "chars": 241
+    },
+    "members": {
+      "complete": true,
+      "marked": true,
+      "chars": 153
+    }
+  }
+]

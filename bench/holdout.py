@@ -9,7 +9,7 @@ from pathlib import Path
 import threading
 
 from .grade_pilot import grade
-from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES, MODES, TYPED_MODES, add_trial_modes
+from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES, MEMBER_MODES, MODES, TYPED_MODES, add_trial_modes
 from .pilot_agent import launch, stage
 from .real_fixes import controls
 from .type_probe import validate_case
@@ -18,6 +18,7 @@ CASES = json.loads(Path(__file__).with_name("holdout_tasks.json").read_text(enco
 LOCALIZATION_TASKS = Path(__file__).with_name("localization_tasks.json")
 ERROR_PATH_TASKS = Path(__file__).with_name("error_path_tasks.json")
 TYPED_TASKS = Path(__file__).with_name("typed_tasks.json")
+MEMBER_TASKS = Path(__file__).with_name("member_tasks.json")
 SEPARATOR = "\n\nProject Map overview\n"
 
 
@@ -101,11 +102,13 @@ def main():
     args = parser.parse_args()
     modes = args.modes
     manifest = {LOCALIZATION_MODES: LOCALIZATION_TASKS, ERROR_PATH_MODES: ERROR_PATH_TASKS,
-                TYPED_MODES: TYPED_TASKS}.get(modes)
+                TYPED_MODES: TYPED_TASKS, MEMBER_MODES: MEMBER_TASKS}.get(modes)
     cases = json.loads(manifest.read_text(encoding="utf-8")) if manifest else CASES
-    if modes == TYPED_MODES:
+    if modes in (TYPED_MODES, MEMBER_MODES):
         for case in cases:
             validate_case(case)
+            if modes == MEMBER_MODES and not case["hidden"].endswith(".py") and case.get("check_declarations") is not True:
+                parser.error("Expected TypeScript declaration checks")
     args.output.mkdir(parents=True, exist_ok=True)
     if args.action == "controls":
         controls(args.clones, args.output, cases)

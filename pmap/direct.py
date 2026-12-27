@@ -423,13 +423,19 @@ def _stack_excerpt(frames, sources, nodes, edges, task, budget):
     if not frames:
         return "No matching local stack frame. Check paths, lines and revision.\n"[:budget]
     hits = []
-    for node, line in frames:
+    for node, line in frames[:2]:
         loc = node.location
         lines = sources.read(loc.path)
         if loc.line_end > len(lines):
             node = replace(node, location=replace(loc, line_end=len(lines)))
         hits.append(_Hit(node, lines, {}, set(), set(), f"frame L{line}", line))
-    types = related_types(nodes, edges, [h.node for h in hits], task, sources, room // 4)
+    if len(frames) > 2:
+        node, line = frames[-1]
+        outer = f"Outer frame: {node.location.path}:{line} {node.name}\n"
+        if len(outer) < room // 8:
+            header += outer
+            room -= len(outer)
+    types = related_types(nodes, edges, [node for node, _ in frames], task, sources, room // 4)
     room -= len(types)
     reserve = 0
     if len(hits) > 1:
@@ -462,6 +468,11 @@ def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, 
         arguments = re.findall(r"\b([A-Za-z_]\w*)\s*=(?![=>])", query)
         keywords = {word for arg in arguments for word in _words(arg)}
         lexical = [(_rank(hit, weights, keywords), hit) for hit in sorted(hits, key=lambda h: h.node.id)]
+        if not lexical and not _references(query, {n.location.path for n in nodes.values()})[0]:
+            # A public alias can exist only in the package's declaration entry point.
+            types = related_types(nodes, actual.edges, [], query, sources, max_chars)
+            if types:
+                return types
         if lexical:
             lexical.sort(key=lambda pair: pair[0], reverse=True)
             ranked = _ranked(lexical, weights, actual.edges, query, keywords)

@@ -85,7 +85,7 @@ def match_frames(task, nodes, sources):
         if owner.id in seen:
             continue
         seen.add(owner.id)
+        if len(selected) == 3:
+            selected.pop()  # Keep a compact locator for the outermost verified call.
         selected.append((owner, line))
-        if len(selected) == 2:
-            break
     return selected

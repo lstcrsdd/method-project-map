@@ -1,6 +1,6 @@
 """Audit two staged map prompts after the trial. Never use as agent input.
 
-Run python -m bench.localization_replay RUN CLONES [--error-paths | --typed] with the
+Run python -m bench.localization_replay RUN CLONES [--error-paths | --typed | --members] with the
 optional language grammars. Locations identify matched targets in the parent
 revision. This diagnostic never executes the upstream code or tests.
 """
@@ -15,7 +15,7 @@ import re
 from pmap.git_snapshot import revision_map
 
 from .direct_replay import _changes, coverage
-from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES, TYPED_MODES
+from .holdout_metrics import ERROR_PATH_MODES, LOCALIZATION_MODES, MEMBER_MODES, TYPED_MODES
 
 
 # Ordinary search has no staged map excerpt to score.
@@ -109,14 +109,14 @@ def replay(run, clones, case, *, modes=MODES):
     changes = _changes(clones, case)
     declarations = _declarations(clones, case, changes)
     targets = dict(files=sorted(changes), hunks=_ranges(changes), declarations=_ranges(declarations))
-    if modes == TYPED_MODES[1:]:
+    if modes in (TYPED_MODES[1:], MEMBER_MODES[1:]):
         frame = _reported_line(case)
         targets.update(frames=_ranges(frame), type_files=[p for p in targets["files"] if p.endswith(STUB_SUFFIXES)])
     row = {key: len(items) for key, items in targets.items()}
     row["targets"] = targets
     for mode, (_, text) in staged.items():
         row[mode] = _measure(text, changes, declarations)
-        if modes == TYPED_MODES[1:]:
+        if modes in (TYPED_MODES[1:], MEMBER_MODES[1:]):
             row[mode]["frames_hit"] = coverage(text, frame)["hunks_hit"]
             row[mode]["type_files_seen"] = len(set(targets["type_files"]) & set(row[mode]["locations"]["files"]))
     return row
@@ -128,7 +128,7 @@ def summarize(run, clones, cases, *, modes=MODES):
         raise ValueError("Expected a nonempty manifest with unique tasks")
     rows = by_task.values()
     metrics = {"files": "files_seen", "hunks": "hunks_hit", "declarations": "declarations_hit"}
-    if modes == TYPED_MODES[1:]:
+    if modes in (TYPED_MODES[1:], MEMBER_MODES[1:]):
         metrics.update(frames="frames_hit", type_files="type_files_seen")
     totals = {key: sum(row[key] for row in rows) for key in metrics}
     totals.update(tasks=len(rows), tasks_with_declarations=sum(row["declarations"] > 0 for row in rows))
@@ -151,10 +151,13 @@ def main(argv=None):
                        help="Audit localized and traced excerpts on the error-path tasks")
     trial.add_argument("--typed", action="store_true",
                        help="Audit traced and type-aware excerpts on the typed tasks")
+    trial.add_argument("--members", action="store_true", help="Audit public declaration excerpts")
     args = parser.parse_args(argv)
     from . import holdout
 
-    if args.typed:
+    if args.members:
+        manifest, modes = holdout.MEMBER_TASKS, MEMBER_MODES[1:]
+    elif args.typed:
         manifest, modes = holdout.TYPED_TASKS, TYPED_MODES[1:]
     elif args.error_paths:
         manifest, modes = holdout.ERROR_PATH_TASKS, ERROR_PATH_MODES[1:]

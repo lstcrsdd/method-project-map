@@ -1,0 +1,814 @@
+{
+  "totals": {
+    "files": 21,
+    "hunks": 102,
+    "declarations": 35,
+    "frames": 0,
+    "type_files": 9,
+    "tasks": 12,
+    "tasks_with_declarations": 3,
+    "typed": {
+      "lines_shown": 369,
+      "files_seen": 11,
+      "tasks_with_any_file": 10,
+      "tasks_with_all_files": 5,
+      "hunks_hit": 7,
+      "tasks_with_any_hunk": 4,
+      "tasks_with_all_hunks": 1,
+      "declarations_hit": 5,
+      "tasks_with_any_declaration": 2,
+      "tasks_with_all_declarations": 0,
+      "frames_hit": 0,
+      "tasks_with_any_frame": 0,
+      "tasks_with_all_frames": 0,
+      "type_files_seen": 3,
+      "tasks_with_any_type_file": 3,
+      "tasks_with_all_type_files": 0
+    },
+    "members": {
+      "lines_shown": 403,
+      "files_seen": 13,
+      "tasks_with_any_file": 11,
+      "tasks_with_all_files": 6,
+      "hunks_hit": 10,
+      "tasks_with_any_hunk": 6,
+      "tasks_with_all_hunks": 1,
+      "declarations_hit": 5,
+      "tasks_with_any_declaration": 2,
+      "tasks_with_all_declarations": 0,
+      "frames_hit": 0,
+      "tasks_with_any_frame": 0,
+      "tasks_with_all_frames": 0,
+      "type_files_seen": 5,
+      "tasks_with_any_type_file": 4,
+      "tasks_with_all_type_files": 1
+    }
+  },
+  "by_task": {
+    "path-conversion-type": {
+      "files": 1,
+      "hunks": 9,
+      "declarations": 4,
+      "frames": 0,
+      "type_files": 0,
+      "targets": {
+        "files": [
+          "src/click/types.py"
+        ],
+        "hunks": [
+          "src/click/types.py:47-48",
+          "src/click/types.py:1048-1048",
+          "src/click/types.py:1070-1071",
+          "src/click/types.py:1102-1102",
+          "src/click/types.py:1113-1113",
+          "src/click/types.py:1133-1140",
+          "src/click/types.py:1142-1142",
+          "src/click/types.py:1144-1144",
+          "src/click/types.py:1151-1151"
+        ],
+        "declarations": [
+          "src/click/types.py:1048-1236",
+          "src/click/types.py:1093-1120",
+          "src/click/types.py:1133-1144",
+          "src/click/types.py:1146-1218"
+        ],
+        "frames": [],
+        "type_files": []
+      },
+      "typed": {
+        "files_seen": 1,
+        "lines_shown": 59,
+        "hunks_hit": 4,
+        "declarations_hit": 3,
+        "locations": {
+          "files": [
+            "src/click/types.py"
+          ],
+          "hunks": [
+            "src/click/types.py:1133-1140",
+            "src/click/types.py:1142-1142",
+            "src/click/types.py:1144-1144",
+            "src/click/types.py:1151-1151"
+          ],
+          "declarations": [
+            "src/click/types.py:1048-1236",
+            "src/click/types.py:1133-1144",
+            "src/click/types.py:1146-1218"
+          ]
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      },
+      "members": {
+        "files_seen": 1,
+        "lines_shown": 58,
+        "hunks_hit": 5,
+        "declarations_hit": 3,
+        "locations": {
+          "files": [
+            "src/click/types.py"
+          ],
+          "hunks": [
+            "src/click/types.py:1048-1048",
+            "src/click/types.py:1133-1140",
+            "src/click/types.py:1142-1142",
+            "src/click/types.py:1144-1144",
+            "src/click/types.py:1151-1151"
+          ],
+          "declarations": [
+            "src/click/types.py:1048-1236",
+            "src/click/types.py:1133-1144",
+            "src/click/types.py:1146-1218"
+          ]
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      }
+    },
+    "root-public-types": {
+      "files": 2,
+      "hunks": 2,
+      "declarations": 0,
+      "frames": 0,
+      "type_files": 2,
+      "targets": {
+        "files": [
+          "index.d.ts",
+          "task/index.d.ts"
+        ],
+        "hunks": [
+          "index.d.ts:1-1",
+          "task/index.d.ts:1-1"
+        ],
+        "declarations": [],
+        "frames": [],
+        "type_files": [
+          "index.d.ts",
+          "task/index.d.ts"
+        ]
+      },
+      "typed": {
+        "files_seen": 1,
+        "lines_shown": 85,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "task/index.d.ts"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 1
+      },
+      "members": {
+        "files_seen": 1,
+        "lines_shown": 84,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "task/index.d.ts"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 1
+      }
+    },
+    "response-byte-buffer": {
+      "files": 1,
+      "hunks": 1,
+      "declarations": 0,
+      "frames": 0,
+      "type_files": 0,
+      "targets": {
+        "files": [
+          "source/types/ResponsePromise.ts"
+        ],
+        "hunks": [
+          "source/types/ResponsePromise.ts:19-19"
+        ],
+        "declarations": [],
+        "frames": [],
+        "type_files": []
+      },
+      "typed": {
+        "files_seen": 1,
+        "lines_shown": 69,
+        "hunks_hit": 1,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "source/types/ResponsePromise.ts"
+          ],
+          "hunks": [
+            "source/types/ResponsePromise.ts:19-19"
+          ],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      },
+      "members": {
+        "files_seen": 1,
+        "lines_shown": 74,
+        "hunks_hit": 1,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "source/types/ResponsePromise.ts"
+          ],
+          "hunks": [
+            "source/types/ResponsePromise.ts:19-19"
+          ],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      }
+    },
+    "resolved-alias": {
+      "files": 1,
+      "hunks": 1,
+      "declarations": 0,
+      "frames": 0,
+      "type_files": 1,
+      "targets": {
+        "files": [
+          "src/attr/__init__.pyi"
+        ],
+        "hunks": [
+          "src/attr/__init__.pyi:139-139"
+        ],
+        "declarations": [],
+        "frames": [],
+        "type_files": [
+          "src/attr/__init__.pyi"
+        ]
+      },
+      "typed": {
+        "files_seen": 0,
+        "lines_shown": 0,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      },
+      "members": {
+        "files_seen": 1,
+        "lines_shown": 21,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/attr/__init__.pyi"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 1
+      }
+    },
+    "low-level-notifications": {
+      "files": 3,
+      "hunks": 4,
+      "declarations": 0,
+      "frames": 0,
+      "type_files": 3,
+      "targets": {
+        "files": [
+          "atom/index.d.ts",
+          "deep-map/index.d.ts",
+          "map/index.d.ts"
+        ],
+        "hunks": [
+          "atom/index.d.ts:53-54",
+          "deep-map/index.d.ts:25-26",
+          "deep-map/index.d.ts:61-64",
+          "map/index.d.ts:59-60"
+        ],
+        "declarations": [],
+        "frames": [],
+        "type_files": [
+          "atom/index.d.ts",
+          "deep-map/index.d.ts",
+          "map/index.d.ts"
+        ]
+      },
+      "typed": {
+        "files_seen": 1,
+        "lines_shown": 18,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "deep-map/index.d.ts"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 1
+      },
+      "members": {
+        "files_seen": 2,
+        "lines_shown": 20,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "deep-map/index.d.ts",
+            "map/index.d.ts"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 2
+      }
+    },
+    "retry-no-decision": {
+      "files": 1,
+      "hunks": 2,
+      "declarations": 0,
+      "frames": 0,
+      "type_files": 0,
+      "targets": {
+        "files": [
+          "source/types/retry.ts"
+        ],
+        "hunks": [
+          "source/types/retry.ts:143-143",
+          "source/types/retry.ts:177-177"
+        ],
+        "declarations": [],
+        "frames": [],
+        "type_files": []
+      },
+      "typed": {
+        "files_seen": 1,
+        "lines_shown": 62,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "source/types/retry.ts"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      },
+      "members": {
+        "files_seen": 1,
+        "lines_shown": 62,
+        "hunks_hit": 1,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "source/types/retry.ts"
+          ],
+          "hunks": [
+            "source/types/retry.ts:177-177"
+          ],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      }
+    },
+    "callable-clamp": {
+      "files": 1,
+      "hunks": 5,
+      "declarations": 1,
+      "frames": 0,
+      "type_files": 0,
+      "targets": {
+        "files": [
+          "src/humanize/number.py"
+        ],
+        "hunks": [
+          "src/humanize/number.py:17-18",
+          "src/humanize/number.py:461-462",
+          "src/humanize/number.py:467-467",
+          "src/humanize/number.py:491-491",
+          "src/humanize/number.py:502-502"
+        ],
+        "declarations": [
+          "src/humanize/number.py:460-534"
+        ],
+        "frames": [],
+        "type_files": []
+      },
+      "typed": {
+        "files_seen": 1,
+        "lines_shown": 0,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/humanize/number.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      },
+      "members": {
+        "files_seen": 1,
+        "lines_shown": 0,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/humanize/number.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      }
+    },
+    "dictionary-path-deletion": {
+      "files": 2,
+      "hunks": 8,
+      "declarations": 0,
+      "frames": 0,
+      "type_files": 2,
+      "targets": {
+        "files": [
+          "deep-map/index.d.ts",
+          "deep-map/path.d.ts"
+        ],
+        "hunks": [
+          "deep-map/index.d.ts:2-2",
+          "deep-map/index.d.ts:4-4",
+          "deep-map/index.d.ts:47-47",
+          "deep-map/path.d.ts:1-1",
+          "deep-map/path.d.ts:58-59",
+          "deep-map/path.d.ts:68-71",
+          "deep-map/path.d.ts:84-85",
+          "deep-map/path.d.ts:150-150"
+        ],
+        "declarations": [],
+        "frames": [],
+        "type_files": [
+          "deep-map/index.d.ts",
+          "deep-map/path.d.ts"
+        ]
+      },
+      "typed": {
+        "files_seen": 1,
+        "lines_shown": 13,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "deep-map/index.d.ts"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 1
+      },
+      "members": {
+        "files_seen": 1,
+        "lines_shown": 12,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "deep-map/index.d.ts"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 1
+      }
+    },
+    "enum-record-keys": {
+      "files": 1,
+      "hunks": 2,
+      "declarations": 0,
+      "frames": 0,
+      "type_files": 0,
+      "targets": {
+        "files": [
+          "src/types/ObjectKeys.ts"
+        ],
+        "hunks": [
+          "src/types/ObjectKeys.ts:3-3",
+          "src/types/ObjectKeys.ts:16-16"
+        ],
+        "declarations": [],
+        "frames": [],
+        "type_files": []
+      },
+      "typed": {
+        "files_seen": 1,
+        "lines_shown": 26,
+        "hunks_hit": 1,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/types/ObjectKeys.ts"
+          ],
+          "hunks": [
+            "src/types/ObjectKeys.ts:16-16"
+          ],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      },
+      "members": {
+        "files_seen": 1,
+        "lines_shown": 26,
+        "hunks_hit": 1,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/types/ObjectKeys.ts"
+          ],
+          "hunks": [
+            "src/types/ObjectKeys.ts:16-16"
+          ],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      }
+    },
+    "context-default-type": {
+      "files": 2,
+      "hunks": 41,
+      "declarations": 30,
+      "frames": 0,
+      "type_files": 0,
+      "targets": {
+        "files": [
+          "src/marshmallow/experimental/context.py",
+          "src/marshmallow/fields.py"
+        ],
+        "hunks": [
+          "src/marshmallow/experimental/context.py:37-37",
+          "src/marshmallow/experimental/context.py:41-41",
+          "src/marshmallow/experimental/context.py:47-47",
+          "src/marshmallow/experimental/context.py:51-51",
+          "src/marshmallow/experimental/context.py:59-59",
+          "src/marshmallow/fields.py:84-84",
+          "src/marshmallow/fields.py:116-116",
+          "src/marshmallow/fields.py:255-255",
+          "src/marshmallow/fields.py:339-339",
+          "src/marshmallow/fields.py:349-349",
+          "src/marshmallow/fields.py:357-357",
+          "src/marshmallow/fields.py:395-395",
+          "src/marshmallow/fields.py:422-422",
+          "src/marshmallow/fields.py:685-685",
+          "src/marshmallow/fields.py:705-705",
+          "src/marshmallow/fields.py:710-710",
+          "src/marshmallow/fields.py:728-728",
+          "src/marshmallow/fields.py:733-733",
+          "src/marshmallow/fields.py:744-744",
+          "src/marshmallow/fields.py:899-899",
+          "src/marshmallow/fields.py:902-902",
+          "src/marshmallow/fields.py:913-913",
+          "src/marshmallow/fields.py:925-925",
+          "src/marshmallow/fields.py:929-929",
+          "src/marshmallow/fields.py:941-941",
+          "src/marshmallow/fields.py:944-944",
+          "src/marshmallow/fields.py:948-948",
+          "src/marshmallow/fields.py:951-951",
+          "src/marshmallow/fields.py:1534-1534",
+          "src/marshmallow/fields.py:1537-1537",
+          "src/marshmallow/fields.py:1554-1554",
+          "src/marshmallow/fields.py:1860-1860",
+          "src/marshmallow/fields.py:1863-1863",
+          "src/marshmallow/fields.py:1883-1883",
+          "src/marshmallow/fields.py:1915-1915",
+          "src/marshmallow/fields.py:1925-1925",
+          "src/marshmallow/fields.py:2048-2048",
+          "src/marshmallow/fields.py:2051-2051",
+          "src/marshmallow/fields.py:2061-2061",
+          "src/marshmallow/fields.py:2067-2067",
+          "src/marshmallow/fields.py:2070-2070"
+        ],
+        "declarations": [
+          "src/marshmallow/experimental/context.py:41-67",
+          "src/marshmallow/experimental/context.py:47-49",
+          "src/marshmallow/experimental/context.py:51-53",
+          "src/marshmallow/experimental/context.py:58-67",
+          "src/marshmallow/fields.py:116-435",
+          "src/marshmallow/fields.py:247-265",
+          "src/marshmallow/fields.py:332-339",
+          "src/marshmallow/fields.py:342-349",
+          "src/marshmallow/fields.py:351-377",
+          "src/marshmallow/fields.py:394-414",
+          "src/marshmallow/fields.py:416-435",
+          "src/marshmallow/fields.py:685-748",
+          "src/marshmallow/fields.py:703-718",
+          "src/marshmallow/fields.py:728-731",
+          "src/marshmallow/fields.py:733-748",
+          "src/marshmallow/fields.py:902-952",
+          "src/marshmallow/fields.py:925-927",
+          "src/marshmallow/fields.py:929-939",
+          "src/marshmallow/fields.py:941-942",
+          "src/marshmallow/fields.py:944-949",
+          "src/marshmallow/fields.py:951-952",
+          "src/marshmallow/fields.py:1537-1670",
+          "src/marshmallow/fields.py:1863-1937",
+          "src/marshmallow/fields.py:1881-1912",
+          "src/marshmallow/fields.py:1914-1923",
+          "src/marshmallow/fields.py:1925-1937",
+          "src/marshmallow/fields.py:2051-2071",
+          "src/marshmallow/fields.py:2061-2065",
+          "src/marshmallow/fields.py:2067-2068",
+          "src/marshmallow/fields.py:2070-2071"
+        ],
+        "frames": [],
+        "type_files": []
+      },
+      "typed": {
+        "files_seen": 1,
+        "lines_shown": 10,
+        "hunks_hit": 1,
+        "declarations_hit": 2,
+        "locations": {
+          "files": [
+            "src/marshmallow/experimental/context.py"
+          ],
+          "hunks": [
+            "src/marshmallow/experimental/context.py:59-59"
+          ],
+          "declarations": [
+            "src/marshmallow/experimental/context.py:41-67",
+            "src/marshmallow/experimental/context.py:58-67"
+          ]
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      },
+      "members": {
+        "files_seen": 1,
+        "lines_shown": 10,
+        "hunks_hit": 1,
+        "declarations_hit": 2,
+        "locations": {
+          "files": [
+            "src/marshmallow/experimental/context.py"
+          ],
+          "hunks": [
+            "src/marshmallow/experimental/context.py:59-59"
+          ],
+          "declarations": [
+            "src/marshmallow/experimental/context.py:41-67",
+            "src/marshmallow/experimental/context.py:58-67"
+          ]
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      }
+    },
+    "batched-task-inference": {
+      "files": 1,
+      "hunks": 2,
+      "declarations": 0,
+      "frames": 0,
+      "type_files": 1,
+      "targets": {
+        "files": [
+          "computed/index.d.ts"
+        ],
+        "hunks": [
+          "computed/index.d.ts:56-56",
+          "computed/index.d.ts:74-74"
+        ],
+        "declarations": [],
+        "frames": [],
+        "type_files": [
+          "computed/index.d.ts"
+        ]
+      },
+      "typed": {
+        "files_seen": 0,
+        "lines_shown": 13,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      },
+      "members": {
+        "files_seen": 0,
+        "lines_shown": 15,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      }
+    },
+    "selector-inference": {
+      "files": 5,
+      "hunks": 25,
+      "declarations": 0,
+      "frames": 0,
+      "type_files": 0,
+      "targets": {
+        "files": [
+          "src/fp/array/head.ts",
+          "src/fp/array/last.ts",
+          "src/fp/array/maxBy.ts",
+          "src/fp/array/minBy.ts",
+          "src/fp/flow.ts"
+        ],
+        "hunks": [
+          "src/fp/array/head.ts:14-15",
+          "src/fp/array/head.ts:18-20",
+          "src/fp/array/last.ts:14-15",
+          "src/fp/array/last.ts:18-20",
+          "src/fp/array/maxBy.ts:3-25",
+          "src/fp/array/maxBy.ts:38-39",
+          "src/fp/array/maxBy.ts:42-48",
+          "src/fp/array/minBy.ts:3-25",
+          "src/fp/array/minBy.ts:38-39",
+          "src/fp/array/minBy.ts:42-48",
+          "src/fp/flow.ts:9-9",
+          "src/fp/flow.ts:17-17",
+          "src/fp/flow.ts:26-26",
+          "src/fp/flow.ts:40-40",
+          "src/fp/flow.ts:56-56",
+          "src/fp/flow.ts:74-74",
+          "src/fp/flow.ts:94-94",
+          "src/fp/flow.ts:116-116",
+          "src/fp/flow.ts:140-140",
+          "src/fp/flow.ts:166-166",
+          "src/fp/flow.ts:194-194",
+          "src/fp/flow.ts:224-224",
+          "src/fp/flow.ts:256-256",
+          "src/fp/flow.ts:290-290",
+          "src/fp/flow.ts:326-326"
+        ],
+        "declarations": [],
+        "frames": [],
+        "type_files": []
+      },
+      "typed": {
+        "files_seen": 2,
+        "lines_shown": 14,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/fp/array/maxBy.ts",
+            "src/fp/array/minBy.ts"
+          ],
+          "hunks": [],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      },
+      "members": {
+        "files_seen": 2,
+        "lines_shown": 21,
+        "hunks_hit": 1,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/fp/array/maxBy.ts",
+            "src/fp/array/minBy.ts"
+          ],
+          "hunks": [
+            "src/fp/array/maxBy.ts:42-48"
+          ],
+          "declarations": []
+        },
+        "frames_hit": 0,
+        "type_files_seen": 0
+      }
+    }
+  }
+}

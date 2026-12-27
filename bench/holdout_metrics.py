@@ -14,6 +14,7 @@ MODES = ("baseline", "direct", "alternatives")
 LOCALIZATION_MODES = ("baseline", "alternatives", "localized")
 ERROR_PATH_MODES = ("baseline", "localized", "traced")
 TYPED_MODES = ("baseline", "traced", "typed")
+MEMBER_MODES = ("baseline", "typed", "members")
 
 
 def add_trial_modes(parser):
@@ -25,6 +26,8 @@ def add_trial_modes(parser):
                        help="Compare search, localized context and traced error paths")
     trial.add_argument("--typed", action="store_const", dest="modes", const=TYPED_MODES,
                        help="Compare search, traced and type-aware context")
+    trial.add_argument("--members", action="store_const", dest="modes", const=MEMBER_MODES,
+                       help="Compare search, type-aware context and public declaration lookup")
 
 
 def _validate_typed(row, timeout):
@@ -49,7 +52,7 @@ def _validate(rows, modes=MODES):
             timeout = row.get("timed_out", False)
             if type(timeout) is not bool or (timeout and row.get("success")):
                 raise ValueError(f"Invalid timeout for {task} repeat {repeat} {mode}")
-            if modes == TYPED_MODES:
+            if modes in (TYPED_MODES, MEMBER_MODES):
                 _validate_typed(row, timeout)
             # The grader discards partial CLI usage on timeout. Never count that as zero.
             if any(key not in row or (row[key] is None) != timeout for key in USAGE):
@@ -83,7 +86,7 @@ def summarize(rows: list[dict], *, modes=MODES, rounds: int = 10000, seed: int =
     """Preserve the all-attempt verdict and add descriptive task-level comparisons."""
     triples = _validate(rows, modes)
     result = _score(rows, modes, rounds, seed)
-    if modes == TYPED_MODES:
+    if modes in (TYPED_MODES, MEMBER_MODES):
         # Keep the primary denominator joint. Show how many apparently
         # successful runtime patches were rejected by their API consumer.
         for row in rows:

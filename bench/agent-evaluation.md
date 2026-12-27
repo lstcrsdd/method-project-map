@@ -400,3 +400,36 @@ python3 -m bench.holdout_metrics "$out/attempts.json" --typed
 ```
 
 Each attempt gets three clean copies with the agent’s production changes. The first runs the public suite. The second runs the held-out upstream module. In the third, [the type checker](type_probe.py) compiles one consumer from the manifest. Python uses mypy with a Python 3.12 target and silent import checking. TypeScript uses strict checking, NodeNext resolution and `--skipLibCheck`. These settings test the consumer’s view of the API. Internal errors in dependencies may go undetected. A compiler invocation counts as one check regardless of the number of diagnostics. The scorer rejects missing counts and inconsistent success flags.
+
+## Reproducing the public declaration comparison
+
+Read the [frozen protocol](member-protocol.md), [task manifest](member_tasks.json) and [report](reports/members.md). Recompute the estimates from the published rows with the standard library, without agent calls.
+
+```sh
+python3 -m bench.holdout_metrics bench/reports/members.json --members
+```
+
+For a new experiment use the same isolation, Python, Node and local tool paths as in the [preceding type comparison](#reproducing-the-traceback-and-type-comparison). Keep the manifest, original Git history, compiler programs and grader outside the agent snapshots. Set `previous` to an executable at [0.25](https://github.com/lstcrsdd/method-project-map/tree/9eb1f5c03aa2b65e55fa9e6ab552a60d2592d176) and `current` to the [frozen 0.26 executable](https://github.com/lstcrsdd/method-project-map/tree/f84febfce06669904de51f6943b23d591372bf93), with the optional grammars. Use this checkout for the harness. Under `clones` provide Git repositories named `attrs`, `click`, `es-toolkit`, `humanize`, `ky`, `marshmallow` and `nanostores` with the selected commits and first parents. Use a new output directory.
+
+```sh
+set -e
+python3 -m bench.holdout controls "$out/controls" --members --clones "$clones"
+python3 -m bench.holdout stage "$out/run" --members --clones "$clones" \
+    --previous "$previous" --current "$current" --jobs 3
+python3 -m bench.localization_replay "$out/run" "$clones" --members > "$out/replay.json"
+python3 -m bench.member_replay "$out/run" "$clones" > "$out/locations.json"
+```
+
+Check parent and upstream outcomes twice before launch. The parent must fail at least one hidden check, and the upstream fix must clear all three. Every consumer in this sample includes negative examples. Python uses mypy with unused suppressions rejected in the probe. TypeScript uses `--strict --noEmit` with declaration checking enabled. Nano Stores uses NodeNext. Ky and ES Toolkit use ESNext with Bundler resolution and TypeScript import extensions. Ky also checks exact optional properties, and its probe supplies two test-only assertion types. Ky and ES Toolkit use paired small Node programs in the manifest. Each runs in a separate snapshot. Only the public program is visible during coding. The other five repositories use upstream tests.
+
+The [manual target ranges](member_targets.json) stay outside staging. They refer to the first parent. A range is visible if numbered code overlaps it. A visible edit must also overlap an upstream change within that range. The [full diff replay](reports/members-replay.json) includes implementation changes and insertions, so its counts differ from the [member audit](reports/member-locations.json).
+
+The following commands **launch 108 Codex sessions** and send prompts and agent-selected code to the configured service. Read the staged prompts first.
+
+```sh
+python3 -m bench.holdout launch "$out/run" --members --jobs 3
+python3 -m bench.holdout grade "$out/run" --members --clones "$clones" --jobs 3 > "$out/attempts.json"
+python3 -m bench.holdout_metrics "$out/attempts.json" --members
+```
+
+The [eight additional navigation queries](reports/public-navigation.json) need no model. For each query, export regular files from the recorded revision of HTTPX or Remeda into a fresh directory. Run each pinned executable with `context DIR --direct --max-chars 2800 --task "$prompt"`, using the full prompt including any line breaks. The `typed` and `members` columns represent 0.25 and 0.26. Count a complete match only if the answer contains every line from `start` through `end` under the exact path as numbered source. The separate `marked` flag requires a type declaration candidate label in the target range. The `via` field identifies the public entry point and is never passed to the tool.

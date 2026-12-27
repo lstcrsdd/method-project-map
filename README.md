@@ -315,6 +315,14 @@ pmap context . --direct --task - < failure.log
 
 For API changes, check the related type declaration in the response. Read more with `pmap source src/client.pyi --lines 20-40` or `pmap bundle src/client.js:10-24 src/client.d.ts:7-18`. Run the project’s type checks as well as its tests.
 
+For a specific overload or property, include the public name and a concrete call. In a checkout of [Remeda](https://github.com/remeda/remeda/blob/800d4e823054b7ee999bc8b7c061f65b6be5805a/packages/remeda/src/add.ts#L33), this selects the one-argument overload that returns a function.
+
+```sh
+pmap context . --direct --task 'R.add(5)(10)'
+```
+
+The map follows local re-exports and aliases. The selected signature is a candidate. Confirm it with the package’s type checker. [More examples and limits](docs/guide.en.md#reading-a-traceback-or-a-type-declaration).
+
 ### Keep test output and repeated reads short
 
 ```sh
@@ -338,20 +346,20 @@ In MCP, use `pmap_overview` with `with_source: true` and `pmap_bundle` with a `r
 
 ### Benchmark
 
-In [the traceback and type comparison](bench/reports/typed.md), Codex made 108 attempts on 12 new tasks from six repositories. The initial context showed the innermost supplied project line in **6 of 6** traces, up from 3 with 0.24. It pointed to 6 of 10 changed type files but showed only 2 of 27 changed regions in them.
+In [the public API experiment](bench/reports/members.md), Codex made 108 attempts on 12 new fixes across seven repositories. Each fix had to pass runtime tests and a private mypy or TypeScript check. For TypeScript, the compiler also checked imported declaration files.
 
-| Measure | Ordinary search | Direct 0.24 | Direct 0.25 |
+| Measure | Ordinary search | Direct 0.25 | Direct 0.26 |
 | --- | ---: | ---: | ---: |
-| Passed runtime and type checks | 31/36 | 32/36 | 32/36 |
-| Uncached input per verified fix | 27,257 | 23,982 | 24,278 |
-| Agent tool calls | 196 | 203 | 194 |
-| Shell commands | 188 | 308 | 309 |
+| Passed runtime and type checks | 36/36 | 36/36 | 36/36 |
+| Uncached input per verified fix | 22,639 | 19,600 | 19,763 |
+| Agent tool calls | 190 | 176 | 177 |
+| Shell commands | 181 | 246 | 240 |
 
-Runtime tests passed in every attempt. Checking a separate consumer with mypy or TypeScript rejected 13 fixes. Including failed attempts, 0.25 used **10.9% less uncached input per verified fix** than search and **1.2% more** than 0.24. The paired 95% interval against search spans 27.2% less to 3.6% more. Both map versions also shortened test output.
+Direct 0.26 used **12.7% less uncached input per verified fix** than ordinary search (paired 95% interval, 8.2–17.0% less). This includes compact test output. Compared with 0.25 it used 0.8% more input, with no clear difference. Repeated source lines in command results increased from 339 to 375.
 
-Checking TypeScript declaration internals afterward left 30, 32 and 30 successes respectively. The observed reduction against search fell to 8.1%. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open.
+The first response showed 8 of 42 labelled public declarations, up from 5 with 0.25. It showed a changed region in 6 of 12 tasks. On a separate [navigation check](bench/reports/public-navigation.json) with explicit calls and property names, 0.26 returned all eight target signatures in HTTPX and Remeda. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open.
 
-Earlier trials cover [static error paths](bench/reports/error-paths.md), [methods and lines](bench/reports/localization.md), [alternative paths on 20 tasks](bench/reports/holdout.md), [direct search](bench/reports/direct-pilot.md), [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md).
+Earlier trials cover [tracebacks and types](bench/reports/typed.md), [static error paths](bench/reports/error-paths.md), [methods and lines](bench/reports/localization.md), [alternative paths on 20 tasks](bench/reports/holdout.md), [direct search](bench/reports/direct-pilot.md), [batched commands](bench/reports/batch-pilot.md), [compact reads and tests](bench/reports/compact-pilot.md) and [adaptive context](bench/reports/adaptive-pilot.md).
 
 ## With mDm
 

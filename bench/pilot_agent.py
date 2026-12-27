@@ -106,7 +106,7 @@ def stage(job, output, clones, pmap, *, compact=False, direct=False):
     if "type_probe" in case:
         instructions += "\nPublic API type contracts are checked separately, including declaration files when applicable."
     # The ranker follow-up only changes the pinned CLI. Keep its slot separate.
-    workflow = "direct" if mode in ("ranked", "alternatives", "localized", "traced", "typed") else mode
+    workflow = "direct" if mode in ("ranked", "alternatives", "localized", "traced", "typed", "members") else mode
     guidance = {"compact": COMPACT, "direct": COMPACT, "focused": FOCUSED, "batch": BATCH, "grouped": GROUPED}
     review = mode in ("batch", "grouped")
     if workflow in guidance:
