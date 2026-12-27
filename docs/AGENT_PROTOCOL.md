@@ -46,11 +46,14 @@ Within each level, the most widely used code comes first. A final line says what
 | One node: location, signature, members, uses / used by | `pmap show <node-id \| path>` | `pmap_show {ref}` |
 | Read one symbol instead of a whole file | `pmap source <node-id>` | `pmap_source {ref, context_lines}` |
 | Dependent files and candidate tests | `pmap impact [paths...] [--depth N]` | `pmap_impact {paths?, depth?}` |
+| Trace callers of changed declarations | `pmap impact --symbols [name or ID ...]` | `pmap_impact {symbols: true, paths?}` |
 | Prioritize test files | `pmap impact --tests-only --limit 3` | `pmap_impact {tests_only: true, limit: 3}` |
 | Review working tree against a commit | `pmap impact --since REV` | `pmap_impact {since}` |
 | Cross-language checks and optional architecture rules | `pmap check .` | `pmap_check {design?}` |
 | What changed since the saved scan | `pmap stale .` | `pmap_stale` |
 | Save a fresh map | `pmap scan .` | `pmap_scan` |
+
+In symbol mode each hop is one resolved edge, even within a file. Without explicit names, Git changes select the innermost declarations covering the edited lines. Use the default file mode for module-level changes and a wider set of tests.
 
 For deleted or moved sources the Git report includes former dependencies. The paths and line numbers in that section refer to the displayed commit. Check the current source before making a change. A coverage warning means the result may be incomplete.
 

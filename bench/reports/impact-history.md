@@ -16,9 +16,12 @@ The run included 11 changes and 13 edits of existing test files. Across these ch
 | --- | ---: | ---: |
 | Direct dependencies | 36 | 12 of 13 |
 | Up to two steps | 61 | 13 of 13 |
+| Declarations touched on the parent side, two steps | 24 | 9 of 13 |
 | First three per change, alphabetical, two steps | 31 | 12 of 13 |
 | First three per change, ranked, two steps | 31 | 13 of 13 |
 
 The nearest tests come first. At equal distance a call or inheritance takes priority over an import, then paths break ties. In a working tree, changed tests go ahead of those suggestions. The replay withholds test edits so that rule cannot reveal the answers.
+
+The declaration row uses only the old line ranges in each source patch and the parent map. It cannot see newly added declarations or the new side of an insertion. Unlike file mode, a same-file call consumes a step and an unrelated import of that file is insufficient. The replay found fewer co-edits in this narrower view. Use it to inspect callers of a particular function and keep file mode for broad review. A live `--symbols` comparison also examines the working tree.
 
 This is a small, retrospective comparison on the project used to develop the ranking. A co-edit does not establish a failing test. An unchanged test may be essential. The results describe this history only and do not justify skipping the rest of a test suite.

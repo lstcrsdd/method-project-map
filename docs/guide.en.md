@@ -373,7 +373,7 @@ All commands: `pmap <command> --help`.
 | `pmap find NAME` | find classes, functions, methods | `--repo`, `--limit` |
 | `pmap show REF` | one node with links and users | `--repo` |
 | `pmap source REF` | source of one node | `--repo`, `--context N` |
-| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
+| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--symbols`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
 | `pmap check FOLDER` | compare with `design.yaml`; list gaps between languages | `--design`, `--json`, `--strict`, `--include-type-only` |
 | `pmap twins FOLDER` | find the same logic written by hand in several languages; `--exec` runs the copies on the same inputs and compares the output | `--exec`, `--config FILE`, `--strict`, `--json`, `--md`, `--min-score` |
 | `pmap stale FOLDER` | changed since the last scan | `--json` |
@@ -384,6 +384,12 @@ All commands: `pmap <command> --help`.
 | `pmap shortcut` | create the app shortcut | `--remove` |
 | `pmap langs` | which language grammars are installed | `install` |
 | `pmap hook session-start` / `post-edit` | used by the Claude Code and Codex hooks | |
+
+**Trace a function or method.** Use `pmap impact --symbols Class.method` or pass one or more exact IDs from `pmap find`. An ambiguous short name produces a list of IDs to choose from. The MCP equivalent is `pmap_impact` with `{"symbols": true, "paths": ["Class.method"]}`. Explicit references work without Git.
+
+With no names, `pmap impact --symbols` uses the line ranges before and after each Git edit. Add `--since main` for another local baseline. An edit within a method selects that method. Two declarations sharing a line can both appear. A removed declaration’s old callers appear with the comparison commit, including when its file still exists. Changes outside declarations trigger a warning. JSON exposes `symbols`, `outside_symbols` and historical `baseline.symbols` when available.
+
+The default depth of two counts resolved links between individual nodes, including same-file calls. This helps answer a narrow question about a specific function. Dynamic dispatch, module imports and indirect references may require a broader review with `pmap impact`. The two modes can suggest different tests.
 
 **Review a change.** Run `pmap impact` against HEAD, or `pmap impact --since main` against another local revision. The comparison includes staged, unstaged and non-ignored untracked paths. Explicit file paths use only the current map. By default the report follows two dependency steps. `--depth 1` restricts it to direct users.
 

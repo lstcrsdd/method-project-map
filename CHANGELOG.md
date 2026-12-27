@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- `pmap impact --symbols` traces the declarations touched by Git changes. It matches line ranges on both sides of the diff, reports former callers of removed or renamed declarations under the old commit and flags edits outside mapped declarations.
+- Pass a symbol ID or unambiguous name to follow callers without Git. Same-file calls count as steps. The MCP tool accepts `symbols: true`, with optional names in `paths`.
+- The [history replay](bench/reports/impact-history.md) compares file and symbol suggestions. File mode remains the default for broad review.
+
 ## 0.8.0
 
 - `pmap impact` now traces former dependents of deleted and moved sources in the comparison commit. The report keeps old file locations separate and labels them with the commit ID. Explicit paths still work without Git.

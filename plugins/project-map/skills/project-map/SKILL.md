@@ -34,6 +34,8 @@ A Flutter app reaches Swift, Kotlin and C++ through a channel name and a method 
 
 ## After changing code
 
+Use `pmap impact --symbols` for the declarations touched by Git edits, or `pmap impact --symbols <node-id>` to follow one symbol through resolved callers, including calls within a file. MCP: `pmap_impact` with `symbols: true` and optional `paths: ["<node-id>"]`. For broad review keep the file-level pass below. Dynamic calls and changes outside mapped declarations can escape the focused view.
+
 Run `pmap impact` (MCP `pmap_impact`) for the current Git changes or `pmap impact path/to/file.py` for specific files. Follow the line numbers to review dependent files. Test candidates are suggestions based on paths and static links. For a short list use `pmap impact --tests-only --limit 3`. After a deletion or move, check the former callers in the section labelled with a Git commit. Those line numbers belong to that commit. Verify the current code before editing it.
 
 After each edit, a short note may appear ("Method Project Map — code elsewhere depends on what you just changed"): callers in other files and the other side of every link between languages for the declarations you touched. Read it and update or check what it names before you finish; it is silent when nothing outside the file depends on the change. When it lists the same logic in other languages (a function written by hand again in Swift, Kotlin, Rust…), decide whether the same change is needed there; `pmap twins .` lists such copies, and `pmap twins . --exec --config twins.json` runs them on the same inputs when the project has a config.

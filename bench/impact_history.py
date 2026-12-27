@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from pmap.git_snapshot import git, revision_map  # noqa: E402
 from pmap.impact import impact  # noqa: E402
+from pmap.symbols import line_ranges, touched  # noqa: E402
 
 
 def replay(root: Path, rev: str, limit: int) -> list[dict]:
@@ -40,6 +41,12 @@ def replay(root: Path, rev: str, limit: int) -> list[dict]:
         for depth in (1, 2):
             suggested = impact(before, inputs, depth)["test_candidates"]
             row[f"depth_{depth}"] = [p for p in suggested if p in tests]
+        old_lines, _ = line_ranges(root, parent, inputs, end=commit)
+        selected, outside = touched(before, old_lines)
+        row["symbols"] = sorted(selected)
+        row["outside_symbols"] = sorted(outside)
+        focused = impact(before, inputs, 2, symbol_ids=selected)["test_candidates"]
+        row["symbol_depth_2"] = [p for p in focused if p in tests]
         row["first_three"] = row["depth_2"][:3]
         row["alphabetical_three"] = sorted(row["depth_2"])[:3]
         rows.append(row)
@@ -49,7 +56,7 @@ def replay(root: Path, rev: str, limit: int) -> list[dict]:
 def summary(rows: list[dict]) -> dict:
     result = {"commits": len(rows), "edited_tests": sum(len(r["edited_tests"]) for r in rows),
               "all_tests": sum(r["all_tests"] for r in rows)}
-    for key in ("depth_1", "depth_2", "first_three", "alphabetical_three"):
+    for key in ("depth_1", "depth_2", "first_three", "alphabetical_three", "symbol_depth_2"):
         result[key] = {"hits": sum(len(set(r[key]).intersection(r["edited_tests"])) for r in rows),
                        "suggestions": sum(len(r[key]) for r in rows)}
     return result

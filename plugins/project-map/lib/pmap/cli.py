@@ -166,7 +166,7 @@ def cmd_impact(args: argparse.Namespace) -> int:
         return 2
     root = Path(args.repo).resolve()
     try:
-        report = review(load_map(root), root, args.paths or None, args.since, args.depth)
+        report = review(load_map(root), root, args.paths or None, args.since, args.depth, args.symbols)
     except (ValueError, OSError) as exc:
         print(f"pmap impact: {exc}", file=sys.stderr)
         return 2
@@ -376,10 +376,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_source.set_defaults(func=cmd_source)
 
     p_impact = subparsers.add_parser("impact", help="Find dependent files and test candidates for a change")
-    p_impact.add_argument("paths", nargs="*", help="Repository-relative files (default: Git working-tree changes)")
+    p_impact.add_argument("paths", nargs="*", help="File paths or, with --symbols, names/IDs (default: Git changes)")
+    p_impact.add_argument("--symbols", action="store_true", help="Trace individual declarations and their callers")
     p_impact.add_argument("--repo", default=".", help="Repository root (default: current directory)")
     p_impact.add_argument("--since", help="Compare the working tree to this Git revision (default: HEAD)")
-    p_impact.add_argument("--depth", type=int, default=2, help="Maximum file dependency hops (default: 2)")
+    p_impact.add_argument("--depth", type=int, default=2, help="Maximum dependency hops (default: 2)")
     p_impact.add_argument("--limit", type=int, help="Limit rows per section (default 30, all for --tests-only)")
     output = p_impact.add_mutually_exclusive_group()
     output.add_argument("--tests-only", action="store_true", help="Print candidate test paths, one per line")
