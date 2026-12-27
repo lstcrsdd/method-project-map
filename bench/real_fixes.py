@@ -34,7 +34,7 @@ def git(repo, *args):
 
 
 def production(case, path):
-    return (not path.startswith(("test/", "tests/")) and not path.endswith(".test.js")
+    return (not path.startswith(("test/", "tests/", "node_modules/")) and not path.endswith((".test.js", ".test.ts"))
             and any(path.startswith(s + "/") or PurePosixPath("/" + path).match("/" + s) for s in case["source"]))
 
 
@@ -86,6 +86,14 @@ def prepare(clones, case, dest, *, fixed=False, hidden=False):
         offset += 1
     if repo.name == "humanize":
         (dest / "src/humanize/_version.py").write_text('__version__ = "0.0.0"\n', encoding="utf-8")
+    if case.get("node_modules") == "fake-timers":
+        modules = Path(os.environ["PMAP_TRIAL_NODE_MODULES"])
+        for package, version in (("@sinonjs/fake-timers", "15.5.0"), ("@sinonjs/commons", "3.0.1"),
+                                 ("type-detect", "4.0.8")):
+            src = modules / package
+            if json.loads((src / "package.json").read_text())["version"] != version:
+                raise ValueError(f"Expected {package}@{version}")
+            shutil.copytree(src, dest / "node_modules" / package)
     tests = [case["hidden"]] if hidden else case["public"]
     if python:
         command = ('PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 '
