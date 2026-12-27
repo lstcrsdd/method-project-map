@@ -51,6 +51,14 @@ Dependent files: 2 (resolved links, depth 2)
 
 The service calls the repository on line 19. The CLI calls the service on line 17. Open those lines to see whether your change affects either caller.
 
+**Which callers use one function?** Try the discount calculation in the same example.
+
+```bash
+python3 -m pmap impact --symbols validate_discount --repo examples/toy_project
+```
+
+The report follows `validate_discount` to `OrderService.create_order` in the same file (line 23), then to `handle_create_order` in the CLI (line 18). Run `pmap impact --symbols` without a name to select declarations from a Git diff. For a wider review, including imports and module-level changes, use the default file mode.
+
 In your own repository, run `pmap impact` to review staged, unstaged and untracked changes against HEAD. Use `pmap impact --since main --depth 3 --json` for all results against a local revision, or pass specific files without Git. Paths are relative to the project root. With the checkout above you can also run `python3 -m pmap impact pmap/loader.py` to see candidate tests in this project.
 
 For a short list of tests to run first, try `pmap impact --tests-only --limit 3`. The report puts changed tests first, then files closest to the change. It follows resolved calls, imports and inheritance, skipping type-only imports. Dynamic calls can be missed. [See how the ranking was checked on this repository](bench/reports/impact-history.md).

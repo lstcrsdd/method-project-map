@@ -69,6 +69,8 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {
             "repo": _REPO, "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
             "limit": {"type": "integer", "minimum": 1, "default": 30},
+            "symbols": {"type": "boolean", "description": "Trace individual symbols. Pass names or IDs in paths, "
+                        "or omit paths to identify changed declarations from Git."},
             "tests_only": {"type": "boolean", "description": "Show just candidate tests and coverage warnings"},
             "since": {"type": "string"}, "depth": {"type": "integer", "minimum": 1, "default": 2},
         }},
@@ -150,7 +152,8 @@ class PmapServer:
         from pmap.impact import format_impact, review
 
         root = self.repo(args)
-        report = review(self.cache.get(root), root, args.get("paths"), args.get("since"), args.get("depth", 2))
+        report = review(self.cache.get(root), root, args.get("paths"), args.get("since"), args.get("depth", 2),
+                        args.get("symbols", False))
         return format_impact(report, limit=args.get("limit", 30), tests_only=bool(args.get("tests_only")))
 
     def check(self, args: Dict[str, Any]) -> str:
