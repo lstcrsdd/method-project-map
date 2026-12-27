@@ -38,7 +38,8 @@ class TestMcp(unittest.TestCase):
         self.assertEqual(init["serverInfo"]["name"], "pmap")
         self.assertIsNone(server.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
         names = {t["name"] for t in self.call(server, "tools/list")["result"]["tools"]}
-        self.assertEqual(names, {"pmap_overview", "pmap_find", "pmap_show", "pmap_source", "pmap_impact", "pmap_check", "pmap_stale", "pmap_scan"})
+        self.assertEqual(names, {"pmap_overview", "pmap_find", "pmap_show", "pmap_source", "pmap_bundle",
+                                 "pmap_impact", "pmap_check", "pmap_stale", "pmap_scan"})
 
         def tool(tool_name, **args):
             result = self.call(server, "tools/call", {"name": tool_name, "arguments": args})["result"]
