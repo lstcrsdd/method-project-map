@@ -94,6 +94,7 @@ class Import:
     type_only: bool = False  # TS `import type`
     is_global: bool = False  # C# `global using`
     scope: Optional[str] = None  # Rust: the inline module (`mod x { use ...; }`) the import sits in
+    commonjs: bool = False  # literal require()
 
 
 @dataclass

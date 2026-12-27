@@ -1,0 +1,67 @@
+{
+  "pallets/click": {
+    "rev": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+    "source": [
+      "src/"
+    ],
+    "tests": "tests/",
+    "suffix": ".py"
+  },
+  "pallets/flask": {
+    "rev": "49943b5a94413a530761350f04e896f76e8d620e",
+    "source": [
+      "src/"
+    ],
+    "tests": "tests/",
+    "suffix": ".py"
+  },
+  "python-attrs/attrs": {
+    "rev": "bc28ba9b990378ae74de9243aba5adcad562f9f7",
+    "source": [
+      "src/"
+    ],
+    "tests": "tests/",
+    "suffix": ".py"
+  },
+  "encode/httpx": {
+    "rev": "e347fb5e93b91f7cf63a575f595f33db8d90fe20",
+    "source": [
+      "httpx/"
+    ],
+    "tests": "tests/",
+    "suffix": ".py"
+  },
+  "psf/requests": {
+    "rev": "411597aec6a58dd07c89e27edfd3c092fc5a9cb8",
+    "source": [
+      "src/"
+    ],
+    "tests": "tests/",
+    "suffix": ".py"
+  },
+  "pallets/jinja": {
+    "rev": "b09c8735acaa4c2672efd24a254c417c161c0ded",
+    "source": [
+      "src/"
+    ],
+    "tests": "tests/",
+    "suffix": ".py"
+  },
+  "sindresorhus/ky": {
+    "rev": "1feef4d0774c3704a5bf1e36f3c9f4e10367b72a",
+    "source": [
+      "source/"
+    ],
+    "tests": "test/",
+    "suffix": ".ts"
+  },
+  "expressjs/express": {
+    "rev": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+    "source": [
+      "lib/",
+      "index.js"
+    ],
+    "tests": "test/",
+    "suffix": ".js"
+  }
+}

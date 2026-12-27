@@ -373,7 +373,7 @@ All commands: `pmap <command> --help`.
 | `pmap find NAME` | find classes, functions, methods | `--repo`, `--limit` |
 | `pmap show REF` | one node with links and users | `--repo` |
 | `pmap source REF` | source of one node | `--repo`, `--context N` |
-| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--symbols`, `--hybrid`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
+| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--symbols`, `--hybrid`, `--include-additional`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
 | `pmap check FOLDER` | compare with `design.yaml`; list gaps between languages | `--design`, `--json`, `--strict`, `--include-type-only` |
 | `pmap twins FOLDER` | find the same logic written by hand in several languages; `--exec` runs the copies on the same inputs and compares the output | `--exec`, `--config FILE`, `--strict`, `--json`, `--md`, `--min-score` |
 | `pmap stale FOLDER` | changed since the last scan | `--json` |
@@ -402,6 +402,12 @@ For removed and moved sources, the tool reads regular source files and manifests
 The priority list starts with edited tests (`edited`) and tests connected to changed declarations (`symbol`). For each declaration without a test path, it adds all tests tied at the closest file distance (`nearest_file`). In mixed edits, direct test users of files with module-level changes also qualify. With no selected declarations or an incomplete scan the tool retains the wider candidates (`file_fallback`). A missing Git snapshot triggers the same precaution for available results.
 
 Use `pmap impact --hybrid --json` for the priority list in `test_candidates`, the remaining paths in `additional_tests` and the reason per path in `test_reasons`. The two lists together preserve the candidates found by either traversal. `symbol_evidence` records declarations and links, including a separate section under `baseline` for former callers. The shortlist can miss dynamic calls and dependencies beyond the chosen depth. Run the full suite before merging.
+
+For a wider run, use `pmap impact --hybrid --tests-only --include-additional`. It prints priority paths followed by the reserve, once per file. A `--limit` on this output applies to the combined list. In regular text or MCP (`include_additional: true`), each tier has its own display limit. JSON always contains both tiers.
+
+An import by a nearby test can hide a longer chain of calls. For uncovered declarations and module-level edits, the hybrid pass also checks the closest file paths made up entirely of calls or inheritance (`call_path`). These are file dependencies. Calls along the path can involve different functions in the same file. A matching test name (`name_hint`) can promote an already linked test, without adding an edge. The tool strips common test prefixes, suffixes and leading underscores for this comparison.
+
+When no test is in range, the file and hybrid modes check one more step for a hint. For example, a test may import a package root that forwards to a library that imports the changed file. A report with `next_test_depth: 3` means you can repeat with `--depth 3`. Raising the depth may greatly expand the list. [External evaluation and limits](../bench/reports/impact-external.md).
 
 ## 9. Troubleshooting
 

@@ -161,6 +161,9 @@ def cmd_source(args: argparse.Namespace) -> int:
 def cmd_impact(args: argparse.Namespace) -> int:
     from pmap.impact import coverage_warnings, format_impact, review
 
+    if args.include_additional and (not args.hybrid or args.json):
+        print("pmap impact: --include-additional requires --hybrid and text output", file=sys.stderr)
+        return 2
     if args.limit is not None and (args.json or args.limit < 1):
         print("pmap impact: --limit needs a positive integer and text output", file=sys.stderr)
         return 2
@@ -173,12 +176,13 @@ def cmd_impact(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     elif args.tests_only:
-        for path in report["test_candidates"][:args.limit]:
+        paths = report["test_candidates"] + (report["additional_tests"] if args.include_additional else [])
+        for path in paths[:args.limit]:
             print(path)
-        for warning in coverage_warnings(report):
+        for warning in coverage_warnings(report, include_additional=args.include_additional):
             print(warning, file=sys.stderr)
     else:
-        print(format_impact(report, limit=args.limit or 30), end="")
+        print(format_impact(report, limit=args.limit or 30, include_additional=args.include_additional), end="")
     return 0
 
 
@@ -380,6 +384,8 @@ def build_parser() -> argparse.ArgumentParser:
     mode = p_impact.add_mutually_exclusive_group()
     mode.add_argument("--hybrid", action="store_true", help="Prioritize symbol hits and nearby file-level tests")
     mode.add_argument("--symbols", action="store_true", help="Trace individual declarations and their callers")
+    p_impact.add_argument("--include-additional", action="store_true",
+                          help="With --hybrid, show remaining candidates after priority tests")
     p_impact.add_argument("--repo", default=".", help="Repository root (default: current directory)")
     p_impact.add_argument("--since", help="Compare the working tree to this Git revision (default: HEAD)")
     p_impact.add_argument("--depth", type=int, default=2, help="Maximum dependency hops (default: 2)")

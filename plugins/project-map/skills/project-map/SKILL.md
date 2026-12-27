@@ -34,7 +34,7 @@ A Flutter app reaches Swift, Kotlin and C++ through a channel name and a method 
 
 ## After changing code
 
-To choose tests to run first, use `pmap impact --hybrid --tests-only` or MCP `pmap_impact` with `hybrid: true, tests_only: true`. The priority list combines resolved callers with nearby file dependencies where declaration evidence falls short. Check `pmap impact --hybrid --json` for `additional_tests` and `test_reasons`. Keep the full suite for validation.
+To run likely tests first while retaining wider coverage, use `pmap impact --hybrid --tests-only --include-additional` or MCP `pmap_impact` with `hybrid: true, tests_only: true, include_additional: true`. Omit the last option for just the shortlist. Check `pmap impact --hybrid --json` for `additional_tests` and `test_reasons`. A `name_hint` affects ranking only. If the result suggests a larger depth, review that wider set. Keep the full suite for validation.
 
 Use `pmap impact --symbols` for the declarations touched by Git edits, or `pmap impact --symbols <node-id>` to follow one symbol through resolved callers, including calls within a file. MCP: `pmap_impact` with `symbols: true` and optional `paths: ["<node-id>"]`. For broad review keep the file-level pass below. Dynamic calls and changes outside mapped declarations can escape the focused view.
 

@@ -36,7 +36,7 @@ def verify(langs: bool) -> None:
         run(cli, "--version")
         run(cli, "impact", "app/db/repository.py", "--repo", toy)
         run(cli, "impact", "--symbols", "validate_discount", "--repo", toy)
-        run(cli, "impact", "--hybrid", "validate_discount", "--repo", toy)
+        run(cli, "impact", "--hybrid", "validate_discount", "--include-additional", "--repo", toy)
         run(cli, "html", toy, "-o", "demo.html")
         if not (tmp / "demo.html").stat().st_size:
             raise SystemExit("Empty HTML export")

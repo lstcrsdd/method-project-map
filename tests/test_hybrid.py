@@ -73,6 +73,48 @@ class TestHybrid(unittest.TestCase):
         data = review(self.scan(), self.root, ["add", "hidden"], hybrid=True)
         self.assertEqual(data["test_reasons"], {"test_orders.py": "symbol", "test_other.py": "nearest_file"})
 
+    def test_direct_import_does_not_hide_indirect_calls(self):
+        self.put("maths.py", self.maths + "def internal(): pass\n")
+        self.put("test_other.py", "import maths\n")
+        self.put("test_distant.py", "import orders\n")
+        data = review(self.scan(), self.root, ["internal"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"test_other.py": "nearest_file",
+                                               "test_orders.py": "call_path", "test_distant.py": "additional"})
+        self.assertEqual(data["test_candidates"], ["test_other.py", "test_orders.py"])
+
+    def test_names_can_only_promote_existing_candidates(self):
+        self.put("test_maths.py", "import maths\n")
+        self.put("test_public.py", "import orders\ndef test_add(): pass\n")
+        self.put("test_add.py", "def test_add(): pass\n")
+        data = review(self.scan(), self.root, ["add"], hybrid=True)
+        self.assertEqual(data["test_reasons"]["test_maths.py"], "name_hint")
+        self.assertEqual(data["test_reasons"]["test_public.py"], "name_hint")
+        self.assertNotIn("test_add.py", data["test_reasons"])
+        self.assertEqual(data["test_candidates"][0], "test_orders.py")
+        self.assertEqual(data["additional_tests"], ["test_other.py"])
+
+    def test_show_all_in_priority_order_cli_and_mcp(self):
+        args = ("add", "--include-additional", "--tests-only")
+        self.assertEqual(self.cli(*args), ("test_orders.py\ntest_other.py\n", ""))
+        self.assertEqual(self.cli(*args, "--limit", "1")[0], "test_orders.py\n")
+        server = PmapServer(str(self.root))
+        result = server.impact({"hybrid": True, "paths": ["add"], "include_additional": True})
+        self.assertIn("Additional tests: test_other.py", result)
+        self.assertNotIn("in --json", result)
+        with self.assertRaises(ValueError):
+            server.impact({"paths": ["maths.py"], "include_additional": True})
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["impact", "--include-additional", "maths.py"]), 2)
+            self.assertEqual(main(["impact", "--hybrid", "--include-additional", "--json"]), 2)
+
+    def test_next_depth_hint_only_for_reachable_tests(self):
+        self.put("test_other.py", "pass\n")
+        self.assertEqual(self.cli("add", "--depth", "1", "--tests-only"), (
+            "", "Test dependencies exist one step further. Try --depth 2.\n"))
+        self.assertEqual(self.cli("add", "--depth", "2", "--tests-only"), ("test_orders.py\n", ""))
+        self.put("test_orders.py", "pass\n")
+        self.assertEqual(self.cli("add", "--depth", "1", "--tests-only"), ("", ""))
+
     def test_no_implicit_cap_or_duplicate_paths(self):
         for letter in "abcd":
             self.put(f"test_{letter}.py", "from maths import add\ndef test_sum(): assert add(2, 1) == 3\n")

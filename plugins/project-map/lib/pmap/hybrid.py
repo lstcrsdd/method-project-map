@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
+from pathlib import PurePosixPath
 from typing import Iterator
 
 from pmap.models import ActualEdge, ActualMap
@@ -30,34 +31,19 @@ def _distances(edges: dict[str, set[str]], starts: set[str], depth: int) -> dict
     return result
 
 
-def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: set[str],
-              depth: int) -> set[str]:
-    """Find all ties at the closest test layer of every source with an uncovered declaration."""
-    locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
-    symbols: dict[str, set[str]] = defaultdict(set)
-    files: dict[str, set[str]] = defaultdict(set)
-    for edge in dependency_edges(actual):
-        src, dst = locations.get(edge.from_id), locations.get(edge.to_id)
-        if src and dst:
-            symbols[edge.from_id].add(edge.to_id)
-            if src != dst:
-                files[src].add(dst)
-
-    starts = {key for key, path in locations.items() if path in tests}
-    reached = _distances(symbols, starts, depth)
-    uncovered = {locations[key] for key in selected if key not in reached}
-    distances = _distances(files, tests, depth)
-    # Walk back down the shortest paths. A single scan from all fallback sources
-    # covers shared dependencies without a separate traversal per declaration.
+def _nearest(edges: dict[str, set[str]], tests: set[str], sources: set[str], depth: int) -> set[str]:
+    """Collect all tests tied at the closest distance for each source."""
+    if not sources:
+        return set()
+    distances = _distances(edges, tests, depth)
+    # Backtrack shared shortest paths once, even when many sources changed.
     nearer: dict[str, set[str]] = defaultdict(set)
-    for user, targets in files.items():
+    for user, targets in edges.items():
         if user in distances:
             for target in targets:
                 if distances.get(target) == distances[user] + 1:
                     nearer[target].add(user)
-    # For mixed module-level edits, keep direct test users. A package import
-    # alone can otherwise pull an entire suite into the priority list.
-    queue = deque(uncovered | {p for p in outside if distances.get(p) == 1})
+    queue = deque(sources)
     seen = set(queue)
     while queue:
         for user in nearer.get(queue.popleft(), ()):
@@ -65,6 +51,55 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
                 seen.add(user)
                 queue.append(user)
     return tests.intersection(seen)
+
+
+def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: set[str],
+              depth: int) -> dict[str, str]:
+    """A nearby import must not mask stronger paths through calls or inheritance."""
+    locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
+    symbols: dict[str, set[str]] = defaultdict(set)
+    files: dict[str, set[str]] = defaultdict(set)
+    calls: dict[str, set[str]] = defaultdict(set)
+    for edge in dependency_edges(actual):
+        src, dst = locations.get(edge.from_id), locations.get(edge.to_id)
+        if src and dst:
+            symbols[edge.from_id].add(edge.to_id)
+            if src != dst:
+                files[src].add(dst)
+                if edge.kind != "imports":
+                    calls[src].add(dst)
+
+    starts = {key for key, path in locations.items() if path in tests}
+    reached = _distances(symbols, starts, depth)
+    uncovered = {locations[key] for key in selected if key not in reached}
+    nearest = _nearest(files, tests, uncovered, depth)
+    # Mixed module-level edits also keep direct test users.
+    nearest.update(p for p in tests if outside.intersection(files.get(p, ())))
+    strong = _nearest(calls, tests, uncovered | outside, depth)
+    result = dict.fromkeys(nearest, "nearest_file")
+    result.update(dict.fromkeys(strong - nearest, "call_path"))
+    return result
+
+
+def _matching_names(actual: ActualMap, selected: set[str], tests: set[str]) -> set[str]:
+    """Break ties among linked candidates only. A matching name is not an edge."""
+    names = set()
+    for node in actual.nodes:
+        if node.id in selected and node.location:
+            names.add(node.name.lstrip("_"))
+            names.add(PurePosixPath(node.location.path).stem.lstrip("_"))
+    names.discard("")
+    matches = set()
+    for path in tests:
+        stem = PurePosixPath(path).stem
+        test_name = stem.removeprefix("test_").removesuffix("_test").removesuffix(".test").removesuffix(".spec")
+        if test_name.lstrip("_") in names:
+            matches.add(path)
+    for node in actual.nodes:
+        if node.location and node.location.path in tests and node.name.startswith("test_"):
+            if node.name[5:].lstrip("_") in names:
+                matches.add(node.location.path)
+    return matches
 
 
 def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
@@ -78,8 +113,8 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
     if not selected or broad["scan_errors"] or broad["missing_grammars"]:
         reasons.update(dict.fromkeys(allowed, "file_fallback"))
     elif allowed:
-        nearest = _fallback(actual, selected, outside, allowed, broad["depth"])
-        reasons.update(dict.fromkeys(nearest, "nearest_file"))
+        reasons.update(dict.fromkeys(_matching_names(actual, selected, allowed), "name_hint"))
+        reasons.update(_fallback(actual, selected, outside, allowed, broad["depth"]))
     reasons.update(dict.fromkeys(allowed.intersection(focused["test_candidates"]), "symbol"))
     reasons.update(dict.fromkeys(allowed.intersection(broad["changed"]), "edited"))
     return reasons
@@ -88,17 +123,20 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
 def apply_selection(report: dict, focused: dict, reasons: dict[str, str],
                     previous: dict[str, str] | None = None) -> None:
     """Rank current and historical paths once. Always preserve the full candidate union."""
-    priority = ("edited", "symbol", "nearest_file", "file_fallback", "additional")
+    priority = ("edited", "symbol", "nearest_file", "call_path", "name_hint", "file_fallback", "additional")
     for path, reason in (previous or {}).items():
         if path not in reasons or priority.index(reason) < priority.index(reasons[path]):
             reasons[path] = reason
-    if report.get("history_error") or not set(reasons.values()) - {"additional", "edited"}:
+    # A name alone should never suppress the wider fallback.
+    if report.get("history_error") or set(reasons.values()) <= {"additional", "edited", "name_hint"}:
         for path in reasons:
             if reasons[path] == "additional":
                 reasons[path] = "file_fallback"
 
     order = dict.fromkeys(focused["test_candidates"] + report["test_candidates"])
     ranked = sorted(order, key=lambda p: priority.index(reasons[p]))
+    if ranked:
+        report.pop("next_test_depth", None)
     report["test_candidates"] = [p for p in ranked if reasons[p] != "additional"]
     report["additional_tests"] = [p for p in ranked if reasons[p] == "additional"]
     report["test_reasons"] = {p: reasons[p] for p in ranked}
