@@ -42,14 +42,14 @@ def _extra_paths(task, direct, alternatives):
     if body != direct:
         raise ValueError(f"Changed source or navigation context for {task}")
     if not marker:
-        return set()
+        return {}
 
-    paths = set()
+    paths = {}
     for line in footer.splitlines():
-        match = re.fullmatch(r"(.+):[1-9]\d*", line)
+        match = re.fullmatch(r"(.+):([1-9]\d*)", line)
         if not match or match[1] in paths:
             raise ValueError(f"Invalid or duplicate candidate for {task}")
-        paths.add(match[1])
+        paths[match[1]] = int(match[2])
     if not 1 <= len(paths) <= 3 or coverage(direct, dict.fromkeys(paths, ()))["files_seen"]:
         raise ValueError(f"Expected up to three new candidate paths for {task}")
     return paths
@@ -60,8 +60,12 @@ def replay(run, clones, case):
     contexts = {mode: _staged(run, task, mode) for mode in MODES}
     extra = _extra_paths(task, **contexts)
     changes = _changes(clones, case)
+    # A pointer can identify the right file thousands of lines from the fix.
+    # Report distances separately from direct source coverage.
+    distances = [min((abs(anchor - line) for span in changes[path] for line in span), default=None)
+                 for path, anchor in extra.items() if path in changes]
     row = dict(files=len(changes), hunks=sum(map(len, changes.values())),
-               extra_paths=len(extra), useful_paths=len(extra.intersection(changes)))
+               extra_paths=len(extra), useful_paths=len(distances), hint_distances=distances)
     for mode, text in contexts.items():
         result = coverage(text, changes)
         del result["hits"]

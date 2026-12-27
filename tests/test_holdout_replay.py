@@ -45,6 +45,7 @@ class TestHoldoutReplay(unittest.TestCase):
         report = self.report("demo", "other")
         row = report["by_task"]["demo"]
         self.assertEqual((row["extra_paths"], row["useful_paths"]), (2, 1))
+        self.assertEqual(row["hint_distances"], [0])
         self.assertEqual(row["direct"], dict(files_seen=1, lines_shown=3, hunks_hit=1))
         self.assertEqual(row["alternatives"], dict(files_seen=2, lines_shown=3, hunks_hit=1))
         totals = report["totals"]
@@ -56,6 +57,12 @@ class TestHoldoutReplay(unittest.TestCase):
         self.assertEqual(totals["tasks_with_useful_paths"], 1)
         self.assertNotIn("secret", json.dumps(report))
         self.assertNotIn("private/", json.dumps(report))
+
+    def test_right_file_can_still_point_far_from_a_fix(self):
+        self.stage(alternatives=ALTERNATIVES.replace("b.py:3", "b.py:125"))
+        row = self.report("demo")["by_task"]["demo"]
+        self.assertEqual(row["hint_distances"], [122])
+        self.assertEqual(row["direct"]["hunks_hit"], row["alternatives"]["hunks_hit"])
 
     def test_missing_or_different_repeats_are_rejected_in_both_modes(self):
         for mode in ("direct", "alternatives"):

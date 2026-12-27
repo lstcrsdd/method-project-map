@@ -32,6 +32,7 @@
       "hunks": 7,
       "extra_paths": 1,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 71,
@@ -48,6 +49,9 @@
       "hunks": 1,
       "extra_paths": 2,
       "useful_paths": 1,
+      "hint_distances": [
+        1278
+      ],
       "direct": {
         "files_seen": 0,
         "lines_shown": 50,
@@ -64,6 +68,7 @@
       "hunks": 7,
       "extra_paths": 0,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 65,
@@ -80,6 +85,9 @@
       "hunks": 1,
       "extra_paths": 1,
       "useful_paths": 1,
+      "hint_distances": [
+        167
+      ],
       "direct": {
         "files_seen": 0,
         "lines_shown": 53,
@@ -96,6 +104,7 @@
       "hunks": 1,
       "extra_paths": 0,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 29,
@@ -112,6 +121,7 @@
       "hunks": 4,
       "extra_paths": 0,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 42,
@@ -128,6 +138,9 @@
       "hunks": 1,
       "extra_paths": 2,
       "useful_paths": 1,
+      "hint_distances": [
+        195
+      ],
       "direct": {
         "files_seen": 0,
         "lines_shown": 66,
@@ -144,6 +157,9 @@
       "hunks": 1,
       "extra_paths": 2,
       "useful_paths": 1,
+      "hint_distances": [
+        492
+      ],
       "direct": {
         "files_seen": 0,
         "lines_shown": 4,
@@ -160,6 +176,9 @@
       "hunks": 3,
       "extra_paths": 3,
       "useful_paths": 1,
+      "hint_distances": [
+        6
+      ],
       "direct": {
         "files_seen": 0,
         "lines_shown": 24,
@@ -176,6 +195,7 @@
       "hunks": 1,
       "extra_paths": 0,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 53,
@@ -192,6 +212,7 @@
       "hunks": 2,
       "extra_paths": 0,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 6,
@@ -208,6 +229,7 @@
       "hunks": 5,
       "extra_paths": 3,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 0,
         "lines_shown": 13,
@@ -224,6 +246,7 @@
       "hunks": 1,
       "extra_paths": 0,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 62,
@@ -240,6 +263,9 @@
       "hunks": 4,
       "extra_paths": 3,
       "useful_paths": 1,
+      "hint_distances": [
+        5
+      ],
       "direct": {
         "files_seen": 0,
         "lines_shown": 25,
@@ -256,6 +282,7 @@
       "hunks": 2,
       "extra_paths": 0,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 27,
@@ -272,6 +299,7 @@
       "hunks": 1,
       "extra_paths": 0,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 25,
@@ -288,6 +316,7 @@
       "hunks": 7,
       "extra_paths": 2,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 49,
@@ -304,6 +333,9 @@
       "hunks": 6,
       "extra_paths": 3,
       "useful_paths": 1,
+      "hint_distances": [
+        3
+      ],
       "direct": {
         "files_seen": 0,
         "lines_shown": 24,
@@ -320,6 +352,7 @@
       "hunks": 6,
       "extra_paths": 0,
       "useful_paths": 0,
+      "hint_distances": [],
       "direct": {
         "files_seen": 1,
         "lines_shown": 10,
@@ -336,6 +369,9 @@
       "hunks": 1,
       "extra_paths": 3,
       "useful_paths": 1,
+      "hint_distances": [
+        1
+      ],
       "direct": {
         "files_seen": 0,
         "lines_shown": 60,
