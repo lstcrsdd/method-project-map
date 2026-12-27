@@ -265,3 +265,49 @@ python3 -m bench.holdout_metrics "$out/attempts.json"
 The runner refuses to relaunch any started slot. Use `--start N --stop M` for a half-open range of zero-based triples. Preserve failed attempts. After a CLI infrastructure error, keep the affected logs, review the interruption and stage the entire affected triple afresh in a different directory before resuming. Never publish raw workspace paths, generated patches or agent logs.
 
 To reproduce the separate Nanostores sensitivity check, keep the same generated patches. In a disposable copy of the evaluator change the required fake-timers version in `real_fixes.py` to 11.2.2 and point `PMAP_TRIAL_NODE_MODULES` to a matching install. Public test counts with this version are 85 (`mixed-path`), 92 (`removed-listener`), 84 (`previous-value`) and 71 (`preserve-snapshots`). Update only those public counts in the copy of the manifest. Run `controls` and `grade` for those tasks with separate logs. Compare public failures and all hidden counts. Keep these results separate from the primary grades.
+
+## Reproducing the method and line comparison
+
+See the [protocol](localization-protocol.md), [12 tasks](localization_tasks.json), [report](reports/localization.md) and [coverage by location](reports/localization-replay.json). To rescore the [108 sanitized attempts](reports/localization.json) offline, use the standard library from the repository root.
+
+```sh
+python3 -m bench.holdout_metrics bench/reports/localization.json --localization
+```
+
+For fresh attempts follow the isolation and runtime instructions for the independent comparison. Use the same CLI, model, Python packages, grammar versions, and Node runtime. Use fresh output directories. Set `clones` to an absolute directory containing Git checkouts of `attrs`, `click`, `marshmallow`, `nanostores`, `packaging` and `structlog`. Include the fix commits and first parents. Set `previous` and `current` to absolute executable paths for the [0.22 baseline](https://github.com/lstcrsdd/method-project-map/tree/32619672a50d64c9960070e531510a6805f8db2a) and [frozen search](https://github.com/lstcrsdd/method-project-map/tree/1ee56b53970e8992f5be8256bcdca4bb6acd54f0) with grammars. Use the test interpreter for controls, staging and grading, and a Python with the optional grammars for replay.
+
+```sh
+set -e
+npm install --prefix "$out/deps" --ignore-scripts --no-audit --no-fund --save-exact \
+    @sinonjs/fake-timers@11.2.2 @sinonjs/commons@3.0.1 type-detect@4.0.8
+export PMAP_TRIAL_NODE_MODULES="$out/deps/node_modules"
+python3 -m bench.holdout controls "$out/controls" --localization --clones "$clones"
+python3 -m bench.holdout stage "$out/run" --localization --clones "$clones" \
+    --previous "$previous" --current "$current" --jobs 3
+python3 -m bench.localization_replay "$out/run" "$clones" > "$out/replay.json"
+```
+
+The replay reads the parent revision and zero-context diff outside the agent workspace. It checks the prompts across all repeats, counts numbered lines in changed declarations and reports which parent regions appeared. Check the snapshots and control logs. The next block **launches 108 Codex sessions** through the configured service. This sends prompts and code encountered by Codex to that service. The local map and offline scoring commands need no model access.
+
+```sh
+python3 -m bench.holdout launch "$out/run" --localization --jobs 3
+python3 -m bench.holdout grade "$out/run" --localization --clones "$clones" --jobs 2 > "$out/attempts.json"
+python3 -m bench.holdout_metrics "$out/attempts.json" --localization
+```
+
+For the secondary dependency check, use a separate installation of fake-timers 15.5.0 as in the previous trial. In a disposable copy of the manifest set `timer_version` to `15.5.0` for `missing-prior-state` and `initial-value` only. Their public counts are 54 and 27 respectively with that reporter. Run the controls and grade those same 18 patches in a separate log directory. Compare hidden outcomes and public failures. Keep the primary results unchanged.
+
+The [development replay](reports/localization-development.json) uses the **previous** 20 tasks. With the previous trial’s fake-timers 15.5.0 installation, grammar-enabled Python and the eight clones from that trial, recompute it without model calls. Compare with the `alternatives` counts in [the earlier replay](reports/holdout-replay.json).
+
+```sh
+python3 - "$clones" <<'PY'
+import json
+from pathlib import Path
+import sys
+from bench.direct_replay import historical
+from bench.holdout import CASES
+
+rows = [dict(task=c["task"], **historical(Path(sys.argv[1]), c)["direct"]) for c in CASES]
+print(json.dumps(rows, indent=2))
+PY
+```

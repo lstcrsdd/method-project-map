@@ -1,0 +1,22 @@
+[
+  {"task": "echo-control-input", "chars": 2765, "files_seen": 1, "lines_shown": 69, "hunks_hit": 2, "hits": [false, true, true, false, false, false, false]},
+  {"task": "inert-setter", "chars": 2799, "files_seen": 1, "lines_shown": 50, "hunks_hit": 0, "hits": [false]},
+  {"task": "inspector-ipv6", "chars": 1683, "files_seen": 1, "lines_shown": 44, "hunks_hit": 7, "hits": [true, true, true, true, true, true, true]},
+  {"task": "final-progress", "chars": 2786, "files_seen": 1, "lines_shown": 59, "hunks_hit": 0, "hits": [false]},
+  {"task": "existing-clock", "chars": 1068, "files_seen": 1, "lines_shown": 29, "hunks_hit": 1, "hits": [true]},
+  {"task": "inspector-wait", "chars": 1604, "files_seen": 1, "lines_shown": 42, "hunks_hit": 4, "hits": [true, true, true, true]},
+  {"task": "mixed-artifact-path", "chars": 943, "files_seen": 1, "lines_shown": 17, "hunks_hit": 1, "hits": [true]},
+  {"task": "partial-prefix", "chars": 2784, "files_seen": 1, "lines_shown": 52, "hunks_hit": 1, "hits": [true]},
+  {"task": "mixed-path", "chars": 1119, "files_seen": 1, "lines_shown": 24, "hunks_hit": 0, "hits": [false, false, false]},
+  {"task": "license-ref-spelling", "chars": 2729, "files_seen": 1, "lines_shown": 53, "hunks_hit": 1, "hits": [true]},
+  {"task": "frozen-message", "chars": 764, "files_seen": 1, "lines_shown": 19, "hunks_hit": 1, "hits": [false, true]},
+  {"task": "removed-listener", "chars": 303, "files_seen": 0, "lines_shown": 3, "hunks_hit": 0, "hits": [false, false, false, false, false]},
+  {"task": "single-negative-sign", "chars": 2169, "files_seen": 1, "lines_shown": 62, "hunks_hit": 1, "hits": [true]},
+  {"task": "no-exception", "chars": 1462, "files_seen": 1, "lines_shown": 25, "hunks_hit": 0, "hits": [false, false, false, false]},
+  {"task": "previous-value", "chars": 1044, "files_seen": 1, "lines_shown": 27, "hunks_hit": 2, "hits": [true, true]},
+  {"task": "empty-enumeration", "chars": 956, "files_seen": 1, "lines_shown": 25, "hunks_hit": 1, "hits": [true]},
+  {"task": "aliased-errors", "chars": 2734, "files_seen": 1, "lines_shown": 49, "hunks_hit": 0, "hits": [false, false, false, false, false, false, false]},
+  {"task": "preserve-snapshots", "chars": 2644, "files_seen": 1, "lines_shown": 79, "hunks_hit": 0, "hits": [false, false, false, false, false, false]},
+  {"task": "iterable-constraints", "chars": 501, "files_seen": 1, "lines_shown": 10, "hunks_hit": 0, "hits": [false, false, false, false, false, false]},
+  {"task": "empty-sentinel", "chars": 2790, "files_seen": 1, "lines_shown": 58, "hunks_hit": 0, "hits": [false]}
+]
