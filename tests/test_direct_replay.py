@@ -9,6 +9,11 @@ from bench.direct_replay import coverage, parent_spans, replay
 
 
 class TestDirectReplay(unittest.TestCase):
+    def test_complete_source_headers_have_no_symbol_label(self):
+        response = "# src/a.py:3-4\n3  def helper():\n4      return 2\n"
+        result = coverage(response, {"src/a.py": [range(4, 5)]})
+        self.assertEqual((result["hunks_hit"], result["lines_shown"]), (1, 2))
+
     def test_parent_spans_and_adjacent_insertion_lines(self):
         diff = ("@@ -0,0 +1 @@\n+initial\n@@ -3 +4 @@ function\n"
                 "@@ -5,2 +6,0 @@\n@@ -9,0 +9,2 @@\n")

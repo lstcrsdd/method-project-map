@@ -122,6 +122,9 @@ def cmd_stale(args: argparse.Namespace) -> int:
 
 def cmd_context(args: argparse.Namespace) -> int:
     task = sys.stdin.read() if args.task == "-" else args.task
+    if args.direct and task is None:
+        print("pmap context: --direct requires --task", file=sys.stderr)
+        return 2
     if args.with_source and task is None:
         print("pmap context: --with-source requires --task", file=sys.stderr)
         return 2
@@ -138,6 +141,10 @@ def cmd_context(args: argparse.Namespace) -> int:
     if task is None:
         budget = 4000 if args.max_chars is None else args.max_chars
         text = format_agent_context(actual=actual, design=design, max_chars=budget)
+    elif args.direct:
+        from pmap.direct import format_direct_context
+
+        text = format_direct_context(actual, task, repo_root, args.max_chars or 2800, design)
     else:
         from pmap.adaptive import format_task_context
 
@@ -406,8 +413,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_context.add_argument("repo", help="Path to the repository root")
     p_context.add_argument("--design", "-d", required=False, help="Optional path to design.yaml or PROJECT.mdm")
     p_context.add_argument("--task", help="Focus on a task, symbol or path. Use - to read text or a diff from stdin")
-    p_context.add_argument("--with-source", action="store_true", help="Include short matched definitions with --task")
-    p_context.add_argument("--max-chars", type=int, help="Budget (4000, or 2000 for --task without --with-source)")
+    context_mode = p_context.add_mutually_exclusive_group()
+    context_mode.add_argument("--with-source", action="store_true", help="Include complete short definitions with --task")
+    context_mode.add_argument("--direct", action="store_true", help="Find candidate code excerpts from a symptom or name")
+    p_context.add_argument("--max-chars", type=int, help="Budget (4000 overview or --with-source, 2000 task, 2800 direct)")
     p_context.set_defaults(func=cmd_context)
 
     p_find = subparsers.add_parser("find", help="Find classes, functions and methods by name")

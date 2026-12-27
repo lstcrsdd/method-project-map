@@ -12,6 +12,8 @@ Run `{{PMAP}}` from the repository root or pass `--repo <dir>` for source querie
 
 ## When starting a task
 
+For a symptom with distinctive words, try `{{PMAP}} context . --task 'expired uploads still retry' --direct` or MCP `pmap_overview` with `task` and `direct: true`. Reuse the numbered code if it answers the question. These are candidate excerpts, so verify them and expand missing lines when needed. For a wrong match, search the error text or request ordinary task context.
+
 1. Reuse an overview already in context. For a known task, try `{{PMAP}} context . --task 'Cart.total'` or pass `task` to `pmap_overview`. Use a short description, identifier or path. Add `--with-source` (MCP `with_source: true`) to include short, unambiguous definitions when they fit. Verify `[name only]` matches. With no match you get a small overview. For broader orientation use `{{PMAP}} context . --max-chars 8000`. After edits inspect the changed nodes and their callers before requesting another overview.
 2. Locate instead of grepping blindly: `{{PMAP}} find <name>` (exact names, `Class.method`, or a guessed name — it suggests close matches).
 3. Inspect one node: `{{PMAP}} show <node-id | file path>` — location, signature, members, what it uses and who uses it, with line numbers. Python ids look like `sym:pkg.module:Class.method`; other languages use the file path: `sym:src/billing/invoice.ts:InvoiceService.issue`.

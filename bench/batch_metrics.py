@@ -52,15 +52,17 @@ def _score(rows, modes, rounds, seed):
     return result
 
 
-def summarize(rows: list[dict], *, followup=None, rounds: int = 10000, seed: int = 7) -> dict:
+def summarize(rows: list[dict], *, followup=None, rounds: int = 10000, seed: int = 7, direct=False) -> dict:
     """Keep exploratory comparisons separate from the primary verdict."""
-    result = _score(rows, MODES, rounds, seed)
+    modes = ("baseline", "compact", "direct") if direct else MODES
+    result = _score(rows, modes, rounds, seed)
     if followup is not None:
-        if not isinstance(followup, list) or not all(isinstance(r, dict) and r.get("mode") == "grouped"
+        mode = "ranked" if direct else "grouped"
+        if not isinstance(followup, list) or not all(isinstance(r, dict) and r.get("mode") == mode
                                                      for r in followup):
-            raise ValueError("Expected grouped attempts")
-        controls = [r for r in rows if r["mode"] != "batch"]
-        extra = _score(controls + followup, ("baseline", "compact", "grouped"), rounds, seed)
+            raise ValueError(f"Expected {mode} attempts")
+        controls = [r for r in rows if r["mode"] != modes[-1]]
+        extra = _score(controls + followup, ("baseline", "compact", mode), rounds, seed)
         extra.pop("verdict")
         result["exploratory"] = extra
     return result
@@ -69,11 +71,13 @@ def summarize(rows: list[dict], *, followup=None, rounds: int = 10000, seed: int
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("attempts", type=Path, help="Sanitized three-mode attempts in a JSON array")
-    parser.add_argument("--followup", type=Path, help="Separate grouped attempts for the same tasks and repeats")
+    parser.add_argument("--direct", action="store_true", help="Compare baseline, compact and direct task context")
+    parser.add_argument("--followup", type=Path, help="Separate grouped or ranked attempts for the same tasks and repeats")
     args = parser.parse_args()
     try:
         followup = json.loads(args.followup.read_text(encoding="utf-8")) if args.followup else None
-        summary = summarize(json.loads(args.attempts.read_text(encoding="utf-8")), followup=followup)
+        summary = summarize(json.loads(args.attempts.read_text(encoding="utf-8")), followup=followup,
+                            direct=args.direct)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(summary, indent=2, allow_nan=False))

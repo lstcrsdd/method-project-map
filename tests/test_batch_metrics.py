@@ -23,6 +23,18 @@ def attempts():
 
 
 class TestBatchMetrics(unittest.TestCase):
+    def test_direct_and_ranked_do_not_mix_with_batch_trial(self):
+        rows = [dict(r, mode="direct") if r["mode"] == "batch" else r for r in attempts()]
+        extra = [dict(r, mode="ranked", agent_calls=3) for r in rows if r["mode"] == "direct"]
+        result = summarize(rows, followup=extra, direct=True, rounds=50)
+        self.assertEqual(result["direct"]["agent_calls"], 24)
+        self.assertEqual(result["exploratory"]["ranked"]["agent_calls"], 12)
+        self.assertNotIn("verdict", result["exploratory"])
+        with self.assertRaises(ValueError):
+            summarize(rows, followup=extra, rounds=50)
+        with self.assertRaises(ValueError):
+            summarize(rows, followup=extra[:-1], direct=True, rounds=50)
+
     def test_followup_must_match_all_repeats_and_cannot_change_the_verdict(self):
         rows = attempts()
         extra = [dict(r, mode="grouped", agent_calls=2) for r in rows if r["mode"] == "batch"]

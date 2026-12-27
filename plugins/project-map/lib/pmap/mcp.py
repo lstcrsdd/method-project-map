@@ -38,7 +38,8 @@ TOOLS = [
             "repo": _REPO,
             "task": {"type": "string", "pattern": r"\S", "description": "Task description, symbol or file path"},
             "with_source": {"type": "boolean", "description": "Include short matched definitions with task (4000 characters by default)"},
-            "max_chars": {"type": "integer", "description": "Character budget (8000 overview, 2000 task, 4000 task with source)"},
+            "direct": {"type": "boolean", "description": "Search mapped code for a task or symptom and return likely excerpts. Exclusive with with_source."},
+            "max_chars": {"type": "integer", "description": "Character budget (8000 overview, 2000 task, 4000 with source, 2800 direct)"},
         }},
     },
     {
@@ -142,11 +143,14 @@ class PmapServer:
     def overview(self, args: Dict[str, Any]) -> str:
         root = self.repo(args)
         include = args.get("with_source", False)
+        direct = args.get("direct", False)
+        if type(direct) is not bool or (direct and (include or "task" not in args)):
+            raise ValueError("direct must be a boolean and requires a task without with_source")
         if type(include) is not bool or (include and "task" not in args):
             raise ValueError("with_source must be a boolean and requires a task when enabled")
         if "task" in args:
             task = args["task"]
-            budget = args.get("max_chars", 4000 if include else 2000)
+            budget = args.get("max_chars", 2800 if direct else 4000 if include else 2000)
             if not isinstance(task, str) or not task.strip():
                 raise ValueError("task must be a non-empty string")
             if type(budget) is not int or budget < 1:
@@ -154,6 +158,10 @@ class PmapServer:
             from pmap.adaptive import format_task_context
 
             actual, design = self.cache.get_with_design(root)
+            if direct:
+                from pmap.direct import format_direct_context
+
+                return format_direct_context(actual, task, root, budget, design)
             return format_task_context(actual, task, max_chars=budget, design=design,
                                        source_root=root if include else None)
         actual, design = self.cache.get_with_design(root)
