@@ -12,9 +12,9 @@ import tempfile
 import time
 
 if __package__:
-    from .real_fixes import BATCH_TASKS, COMPACT_TASKS, TASKS, prepare
+    from .real_fixes import BATCH_TASKS, COMPACT_TASKS, DIRECT_TASKS, TASKS, prepare, trial_tasks
 else:
-    from real_fixes import BATCH_TASKS, COMPACT_TASKS, TASKS, prepare
+    from real_fixes import BATCH_TASKS, COMPACT_TASKS, DIRECT_TASKS, TASKS, prepare, trial_tasks
 
 COMMON = """Fix the reported bug in this isolated source snapshot. Work only in this directory.
 Use only local files and shell tools. No internet, external repositories, other agents or installs.
@@ -60,7 +60,9 @@ probes if needed, using python3 or node. ./check already includes git diff --che
 and a tracked diff. Use ./.check-full for full test diagnostics."""
 
 
-def modes(adaptive=False, compact=False, batch=False):
+def modes(adaptive=False, compact=False, batch=False, direct=False):
+    if direct:
+        return ("baseline", "compact", "direct")
     if batch:
         return ("baseline", "compact", "batch")
     if compact:
@@ -68,9 +70,9 @@ def modes(adaptive=False, compact=False, batch=False):
     return ("baseline", "map", "adaptive") if adaptive else ("baseline", "map")
 
 
-def plan(adaptive=False, compact=False, batch=False):
-    arms = modes(adaptive, compact, batch)
-    tasks = BATCH_TASKS if batch else COMPACT_TASKS if compact else TASKS
+def plan(adaptive=False, compact=False, batch=False, direct=False):
+    arms = modes(adaptive, compact, batch, direct)
+    tasks = trial_tasks(compact, batch, direct)
     for repeat in range(1, 4):
         for index, case in enumerate(tasks):
             offset = (repeat - 1 + index) % len(arms)
@@ -86,8 +88,9 @@ def snapshot(folder):
                         "-c", "user.email=trial@example.invalid", *args], cwd=folder, check=True)
 
 
-def stage(job, output, clones, pmap, *, compact=False):
+def stage(job, output, clones, pmap, *, compact=False, direct=False):
     case, repeat, mode, order = job
+    compact = compact or direct
     name = f"{case['task']}-{repeat}-{mode}"
     slot = output / name
     slot.mkdir()
@@ -98,7 +101,9 @@ def stage(job, output, clones, pmap, *, compact=False):
     instructions = BASE if mode == "baseline" else MAPPED
     if compact:
         instructions += "\nRun ./check as a standalone command. A local Git snapshot is available for diffs."
-    guidance = {"compact": COMPACT, "focused": FOCUSED, "batch": BATCH, "grouped": GROUPED}
+    if direct:
+        instructions += "\nFor Python probes, use the same interpreter as the test suite."
+    guidance = {"compact": COMPACT, "direct": COMPACT, "focused": FOCUSED, "batch": BATCH, "grouped": GROUPED}
     review = mode in ("batch", "grouped")
     if mode in guidance:
         instructions += guidance[mode]
@@ -119,6 +124,8 @@ def stage(job, output, clones, pmap, *, compact=False):
                    else ["--max-chars", "8000"])
         if review:
             options = ["--task", case["prompt"], "--with-source", "--max-chars", "4000"]
+        elif mode == "direct":
+            options = ["--task", case["prompt"], "--direct", "--max-chars", "2800"]
         overview = subprocess.check_output(["./pmap", "context", ".", *options], cwd=folder, text=True)
         prompt += "\n\nProject Map overview\n" + overview
     row = dict(task=case["task"], repeat=repeat, mode=mode, order=order, folder=str(folder),
@@ -186,19 +193,20 @@ def main():
     trial.add_argument("--adaptive", action="store_true", help="Compare baseline, map and task-aware map")
     trial.add_argument("--compact", action="store_true", help="Compare baseline, adaptive and compact on new tasks")
     trial.add_argument("--batch", action="store_true", help="Compare baseline, compact and batched reads and review")
+    trial.add_argument("--direct", action="store_true", help="Compare baseline, compact and direct source context")
     parser.add_argument("--start", type=int, default=0, help="Zero-based matched group number")
     parser.add_argument("--stop", type=int, default=18, help="Exclusive matched group number")
     args = parser.parse_args()
     if not 0 <= args.start < args.stop <= 18:
         parser.error("Expected a non-empty range of matched groups from 0 to 18")
-    width = len(modes(args.adaptive, args.compact, args.batch))
-    jobs = list(plan(args.adaptive, args.compact, args.batch))[width * args.start:width * args.stop]
+    width = len(modes(args.adaptive, args.compact, args.batch, args.direct))
+    jobs = list(plan(args.adaptive, args.compact, args.batch, args.direct))[width * args.start:width * args.stop]
     if args.action == "stage":
         if not args.clones or not args.pmap or not args.pmap.is_absolute():
             parser.error("stage needs --clones and an absolute --pmap")
         args.output.mkdir(parents=True, exist_ok=True)
         for job in jobs:
-            stage(job, args.output, args.clones, args.pmap, compact=args.compact or args.batch)
+            stage(job, args.output, args.clones, args.pmap, compact=args.compact or args.batch, direct=args.direct)
     else:
         with concurrent.futures.ThreadPoolExecutor(max_workers=width) as pool:
             for i in range(0, len(jobs), width):

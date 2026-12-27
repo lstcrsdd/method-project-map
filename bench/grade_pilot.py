@@ -10,10 +10,10 @@ import sys
 
 if __package__:
     from .pilot_agent import modes
-    from .real_fixes import BATCH_TASKS, COMPACT_TASKS, TASKS, evaluate, test_counts, upstream_paths
+    from .real_fixes import BATCH_TASKS, COMPACT_TASKS, DIRECT_TASKS, TASKS, evaluate, test_counts, trial_tasks, upstream_paths
 else:
     from pilot_agent import modes
-    from real_fixes import BATCH_TASKS, COMPACT_TASKS, TASKS, evaluate, test_counts, upstream_paths
+    from real_fixes import BATCH_TASKS, COMPACT_TASKS, DIRECT_TASKS, TASKS, evaluate, test_counts, trial_tasks, upstream_paths
 
 
 def _standalone_check(command):
@@ -90,14 +90,14 @@ def usage(events, paths=(), *, command_starts=None, setup_seconds=0):
                 ran_check=any("./check" in c["command"] for c in commands))
 
 
-def grade(slot, clones, case, *, compact=False, batch=False):
+def grade(slot, clones, case, *, compact=False, batch=False, direct=False):
     job = json.loads((slot / "job.json").read_text())
     folder = Path(job.pop("folder"))
     timing = json.loads((slot / "time.json").read_text())
     if timing["status"] not in (0, 124):
         raise ValueError(f"Check failed CLI run {slot.name}")
     events = [json.loads(line) for line in (slot / "events.jsonl").read_text().splitlines() if line.strip()]
-    allowed = modes(adaptive=True, compact=compact, batch=batch) + (("focused",) if compact else ())
+    allowed = modes(adaptive=True, compact=compact, batch=batch, direct=direct) + (("focused",) if compact else ())
     if batch:
         allowed += ("grouped",)
     if (job["task"] != case["task"] or job["mode"] not in allowed
@@ -113,9 +113,9 @@ def grade(slot, clones, case, *, compact=False, batch=False):
         row.update(input_total=None, cached=None, output=None)
     if row["mode"] == "baseline" and row["map_calls"]:
         raise ValueError(f"Map used in control {slot.name}")
-    if compact or batch:
+    if compact or batch or direct:
         row.update(compact_usage(events, clones, case))
-    if batch:
+    if batch or direct:
         row.update(batch_usage(events))
     for suite, (status, log) in evaluate(clones, case, folder).items():
         (slot / (suite + ".log")).write_text(log, encoding="utf-8")
@@ -134,18 +134,19 @@ def main():
     trial.add_argument("--adaptive", action="store_true", help="Grade baseline, map and adaptive triples")
     trial.add_argument("--compact", action="store_true", help="Grade baseline, adaptive and compact triples")
     trial.add_argument("--batch", action="store_true", help="Grade baseline, compact and batch triples")
+    trial.add_argument("--direct", action="store_true", help="Grade baseline, compact and direct triples")
     args = parser.parse_args()
     rows = []
-    cases = BATCH_TASKS if args.batch else COMPACT_TASKS if args.compact else TASKS
+    cases = trial_tasks(args.compact, args.batch, args.direct)
     for repeat in range(1, 4):
         for case in cases:
             if (args.run / f"{case['task']}-{repeat}-adaptive").is_dir() != (args.adaptive or args.compact):
                 parser.error("Use the same trial setting for stage and grade")
-            for mode in modes(args.adaptive, args.compact, args.batch):
+            for mode in modes(args.adaptive, args.compact, args.batch, args.direct):
                 slot = args.run / f"{case['task']}-{repeat}-{mode}"
                 if not (slot / "time.json").exists():
                     raise SystemExit(f"Attempt missing or still running at {slot.name}")
-                row = grade(slot, args.clones, case, compact=args.compact, batch=args.batch)
+                row = grade(slot, args.clones, case, compact=args.compact, batch=args.batch, direct=args.direct)
                 print(slot.name, row["success"], file=sys.stderr)
                 rows.append(row)
     print(json.dumps(rows, indent=2, allow_nan=False))

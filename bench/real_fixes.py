@@ -20,6 +20,13 @@ from pathlib import Path, PurePosixPath
 TASKS = json.loads(Path(__file__).with_name("real_tasks.json").read_text(encoding="utf-8"))
 COMPACT_TASKS = json.loads(Path(__file__).with_name("compact_tasks.json").read_text(encoding="utf-8"))
 BATCH_TASKS = json.loads(Path(__file__).with_name("batch_tasks.json").read_text(encoding="utf-8"))
+DIRECT_TASKS = json.loads(Path(__file__).with_name("direct_tasks.json").read_text(encoding="utf-8"))
+
+
+def trial_tasks(compact=False, batch=False, direct=False):
+    if direct:
+        return DIRECT_TASKS
+    return BATCH_TASKS if batch else COMPACT_TASKS if compact else TASKS
 
 
 def git(repo, *args):
@@ -156,9 +163,10 @@ if __name__ == "__main__":
     trial = parser.add_mutually_exclusive_group()
     trial.add_argument("--compact", action="store_true", help="Use the compact workflow pilot tasks")
     trial.add_argument("--batch", action="store_true", help="Use the batched workflow pilot tasks")
+    trial.add_argument("--direct", action="store_true", help="Use the direct source context pilot tasks")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    cases = BATCH_TASKS if args.batch else COMPACT_TASKS if args.compact else TASKS
+    cases = trial_tasks(args.compact, args.batch, args.direct)
     for case in cases:
         failures = None
         for side in ("parent", "fixed"):
