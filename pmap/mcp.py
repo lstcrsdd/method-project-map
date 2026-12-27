@@ -59,7 +59,7 @@ TOOLS = [
         "description": "Source lines of one node, numbered. Cheaper than reading the whole file.",
         "inputSchema": {"type": "object", "required": ["ref"], "properties": {
             "ref": {"type": "string"}, "repo": _REPO,
-            "context_lines": {"type": "integer", "description": "Extra lines before/after (default 0)"},
+            "context_lines": {"type": "integer", "minimum": 0, "description": "Extra lines before/after (default 0)"},
             "lines": {"type": "string", "description": "Absolute inclusive START-END range within the file"},
             "session": {"type": "string", "description": "Unique task ID. Skip previously returned unchanged lines."},
         }},
@@ -163,7 +163,7 @@ class PmapServer:
 
     def source(self, args: Dict[str, Any]) -> str:
         _actual, node = self._node(args)
-        return source_of(node, self.repo(args), context_lines=int(args.get("context_lines") or 0),
+        return source_of(node, self.repo(args), context_lines=args.get("context_lines", 0),
                          lines=args.get("lines"), session=args.get("session"))
 
     def impact(self, args: Dict[str, Any]) -> str:

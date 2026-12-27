@@ -163,6 +163,8 @@ def source_of(node: ActualNode, repo_root, context_lines: int = 0, max_lines: in
     """The node's source lines, numbered; only files inside `repo_root` are read."""
     from pathlib import Path
 
+    if type(context_lines) is not int or context_lines < 0:
+        raise ValueError("context lines must be a non-negative integer")
     if node.location is None:
         return f"{node.id} is external: no source in this repository.\n"
     root = Path(repo_root).resolve()

@@ -33,6 +33,13 @@ prefer ./pmap source REF --session fix (REF is a file or symbol ID). Add --lines
 an exact file range. Start small and expand if needed. Omit --session to restore skipped lines.
 Use git diff to review changes instead of rereading files. ./check summarizes output with
 pmap run-tests. For full diagnostics run ./.check-full."""
+FOCUSED = """
+For location only, use rg -n -o 'name|other' to get line numbers without whole lines.
+Then read just the relevant symbol or range once via ./pmap source REF --session fix
+(REF is a file or symbol ID, optional --lines 40-68). Reuse previous results. Expand if
+needed. Omit --session to restore skipped lines. Review your edits with git diff -U0,
+adding surrounding context if needed. ./check summarizes output with pmap run-tests.
+For full diagnostics run ./.check-full."""
 
 
 def modes(adaptive=False, compact=False):
@@ -70,8 +77,8 @@ def stage(job, output, clones, pmap, *, compact=False):
     instructions = BASE if mode == "baseline" else MAPPED
     if compact:
         instructions += "\nRun ./check as a standalone command. A local Git snapshot is available for diffs."
-    if mode == "compact":
-        instructions += COMPACT
+    if mode in ("compact", "focused"):
+        instructions += COMPACT if mode == "compact" else FOCUSED
         check = folder / "check"
         check.rename(folder / ".check-full")
         check.write_text("#!/bin/sh\nexec ./pmap run-tests -- ./.check-full\n", encoding="utf-8")

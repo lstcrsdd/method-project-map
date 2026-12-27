@@ -12,16 +12,15 @@ else:
     import pilot_metrics
 
 MODES = ("baseline", "map", "adaptive")
-COMPARISONS = (("adaptive", "baseline"), ("adaptive", "map"), ("map", "baseline"))
 
 
-def _triples(rows):
+def _triples(rows, modes):
     if not isinstance(rows, list) or not rows:
         raise ValueError("Expected a non-empty JSON array of attempts")
     triples = {}
     for row in rows:
-        if not isinstance(row, dict) or row.get("mode") not in MODES:
-            raise ValueError("Expected a baseline, map or adaptive attempt")
+        if not isinstance(row, dict) or row.get("mode") not in modes:
+            raise ValueError(f"Expected one of these modes: {', '.join(modes)}")
         task, repeat, mode = row.get("task"), row.get("repeat"), row["mode"]
         if not isinstance(task, str) or not task.strip() or type(repeat) is not int:
             raise ValueError("Expected a task name and integer repeat number")
@@ -30,17 +29,19 @@ def _triples(rows):
             raise ValueError(f"Duplicate {mode} attempt for {task} repeat {repeat}")
         group[mode] = row
     for (task, repeat), group in triples.items():
-        if len(group) != len(MODES):
+        if len(group) != len(modes):
             raise ValueError(f"Incomplete triple for {task} repeat {repeat}")
     return dict(sorted(triples.items()))
 
 
-def summarize(rows: list[dict], *, rounds: int = 10000, seed: int = 7) -> dict:
-    """Score complete triples, preserving the original two-mode estimator and guard."""
-    triples = _triples(rows)
+def summarize_triples(rows: list[dict], modes: tuple[str, str, str], *, rounds: int, seed: int) -> dict:
+    """Score three matched arms. The last versus the first determines the verdict."""
+    baseline, previous, current = modes
+    triples = _triples(rows, modes)
     tasks = sorted({task for task, _ in triples})
     result = dict(tasks=len(tasks), triples=len(triples), rounds=rounds, seed=seed, comparisons={})
-    for candidate, reference in COMPARISONS:
+    comparisons = ((current, baseline), (current, previous), (previous, baseline))
+    for candidate, reference in comparisons:
         # Reuse the paired scorer's validation and clustered bootstrap. Using
         # the same sorted tasks and seed keeps draws aligned across contrasts.
         pair = [dict(group[mode], mode=alias) for group in triples.values()
@@ -54,15 +55,20 @@ def summarize(rows: list[dict], *, rounds: int = 10000, seed: int = 7) -> dict:
             if passed != group[reference]["success"]:
                 contrast["gained" if passed else "lost"].append(dict(task=task, repeat=repeat))
         result["comparisons"][f"{candidate}_vs_{reference}"] = contrast
-        if (candidate, reference) == ("adaptive", "baseline"):
+        if (candidate, reference) == comparisons[0]:
             result["verdict"] = stats["verdict"]
 
     result["by_task"] = {
         task: {mode: pilot_metrics._totals([group[mode] for (t, _), group in triples.items() if t == task])
-               for mode in MODES}
+               for mode in modes}
         for task in tasks
     }
     return result
+
+
+def summarize(rows: list[dict], *, rounds: int = 10000, seed: int = 7) -> dict:
+    """Compare adaptive, overview and ordinary-search attempts."""
+    return summarize_triples(rows, MODES, rounds=rounds, seed=seed)
 
 
 if __name__ == "__main__":

@@ -19,6 +19,11 @@ Command: `pmap` (on PATH in Claude Code with this plugin; otherwise install the 
 
 Use plain text search as well when a symptom names literal strings, config keys or data; the map complements search, it does not replace reading the code you change.
 
+## Keep repeated output small
+
+- When you need locations, try `rg -n -o 'name|other'` and then read the relevant range once. Use `pmap source path/to/file.py --lines 40-68 --session TASK_ID` or MCP `pmap_source` with `ref`, `lines` and `session`. Pick a fresh ID for this task and reuse it across reads. Omit the session if earlier output was lost. After edits, start with `git diff -U0` and expand when context matters.
+- For a noisy test command you would already run, use `pmap run-tests -- python -m pytest -q` or `pmap run-tests -- node --test --test-reporter=spec`. The process exit code is authoritative. Check skipped tests and warnings. For full diagnostics run the command directly or use `--log NEW_FILE` before `--` to keep a private copy. Avoid saving sensitive logs in the repository.
+
 ## Trust rules
 
 - `resolved` links are proven statically — rely on them.

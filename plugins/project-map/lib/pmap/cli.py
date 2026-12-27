@@ -168,8 +168,23 @@ def cmd_source(args: argparse.Namespace) -> int:
     if node is None:
         print(f"Unknown node {args.ref!r}. Use `pmap find <name>` to look up node ids.", file=sys.stderr)
         return 2
-    print(source_of(node, repo_root, context_lines=args.context), end="")
+    try:
+        print(source_of(node, repo_root, context_lines=args.context, lines=args.lines, session=args.session), end="")
+    except (OSError, ValueError) as error:
+        print(f"pmap source: {error}", file=sys.stderr)
+        return 2
     return 0
+
+
+def cmd_run_tests(args: argparse.Namespace) -> int:
+    from pmap.test_output import run_tests
+
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    try:
+        return run_tests(command, max_chars=args.max_chars, log=args.log)
+    except ValueError as error:
+        print(f"pmap run-tests: {error}", file=sys.stderr)
+        return 2
 
 
 def cmd_impact(args: argparse.Namespace) -> int:
@@ -393,7 +408,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_source.add_argument("ref", help="Node id, file path, or qualified name")
     p_source.add_argument("--repo", default=".", help="Repository root (default: current directory)")
     p_source.add_argument("--context", type=int, default=0, help="Extra lines before and after")
+    p_source.add_argument("--lines", help="Read an absolute START-END range from the file (inclusive)")
+    p_source.add_argument("--session", help="Task identifier for skipping unchanged lines already shown")
     p_source.set_defaults(func=cmd_source)
+
+    p_tests = subparsers.add_parser("run-tests", help="Run a test command with compact output and preserve its exit code")
+    p_tests.add_argument("--max-chars", type=int, default=2000, help="Maximum output characters (default 2000)")
+    p_tests.add_argument("--log", help="Save full stdout and stderr in a new file without overwriting existing logs")
+    p_tests.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")
+    p_tests.set_defaults(func=cmd_run_tests)
 
     p_impact = subparsers.add_parser("impact", help="Find dependent files and test candidates for a change")
     p_impact.add_argument("paths", nargs="*", help="File paths or, with --symbols or --hybrid, names/IDs (default: Git changes)")

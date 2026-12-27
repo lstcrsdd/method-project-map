@@ -181,7 +181,7 @@ def cmd_run_tests(args: argparse.Namespace) -> int:
 
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     try:
-        return run_tests(command, max_chars=args.max_chars)
+        return run_tests(command, max_chars=args.max_chars, log=args.log)
     except ValueError as error:
         print(f"pmap run-tests: {error}", file=sys.stderr)
         return 2
@@ -414,6 +414,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_tests = subparsers.add_parser("run-tests", help="Run a test command with compact output and preserve its exit code")
     p_tests.add_argument("--max-chars", type=int, default=2000, help="Maximum output characters (default 2000)")
+    p_tests.add_argument("--log", help="Save full stdout and stderr in a new file without overwriting existing logs")
     p_tests.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND [ARG ...]")
     p_tests.set_defaults(func=cmd_run_tests)
 
