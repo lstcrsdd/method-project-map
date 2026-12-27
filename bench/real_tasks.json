@@ -1,0 +1,50 @@
+[
+  {
+    "task": "large-integer", "group": "named", "project": "python-humanize/humanize",
+    "fix": "984526c02448110a8392dde3f5e26096dfd7c729",
+    "prompt": "humanize.intcomma raises OverflowError on very large Python integers. Format integers of either sign with the expected thousands separators and no loss of precision. Keep normal input behavior.",
+    "source": ["src"], "hidden": "tests/test_number.py",
+    "expected": {"public": 240, "hidden": 234, "parent_failures": 2},
+    "public": ["tests/test_number.py", "tests/test_lists.py"]
+  },
+  {
+    "task": "fallback-values", "group": "symptom", "project": "pallets/click",
+    "fix": "c8da1fcc2cb4523c1fb5bef7f0ca82394dde1efd",
+    "prompt": "A CLI option expecting two values fails when a configuration mapping supplies them as one string such as '3 4'. It should split the values just as it does for environment variables, including for tuple-typed options. Preserve structured defaults and explicit command line overrides.",
+    "source": ["src"], "hidden": "tests/test_defaults.py",
+    "expected": {"public": 684, "hidden": 39, "parent_failures": 2},
+    "public": ["tests/test_defaults.py", "tests/test_options.py", "tests/test_arguments.py"]
+  },
+  {
+    "task": "store-cleanup", "group": "boundary", "project": "nanostores/nanostores",
+    "fix": "4a75960e739cc588fb446b6b6a7ab76e1ddbe7f3",
+    "prompt": "After I unsubscribe, clean a computed store and its source together, then subscribe again, the old result comes back when the source value is unchanged. The derivation may now give another value. Ensure the next subscription recomputes while normal caching still works.",
+    "source": ["index.js", "*/*.js"], "hidden": "clean-stores/index.test.ts",
+    "expected": {"public": 20, "hidden": 7, "parent_failures": 1},
+    "public": ["clean-stores/index.test.ts", "keep-mount/index.test.ts", "lifecycle/index.test.ts"]
+  },
+  {
+    "task": "self-include", "group": "named", "project": "pypa/packaging",
+    "fix": "8efde605cc2666f4ab75e028b578b395ba288401",
+    "prompt": "resolve_dependency_groups should report that a group includes itself even when the include name uses an equivalent spelling with different case or punctuation. Use the normalized group name in the diagnostic and preserve genuine multi-group cycle reporting.",
+    "source": ["src"], "hidden": "tests/test_dependency_groups.py",
+    "expected": {"public": 5451, "hidden": 50, "parent_failures": 4},
+    "public": ["tests/test_dependency_groups.py", "tests/test_requirements.py"]
+  },
+  {
+    "task": "grouped-help", "group": "boundary", "project": "tj/commander.js",
+    "fix": "46c6f6b12829496c1bab71ab11fe00f140d4b3ff",
+    "prompt": "When another option takes one of the default help flags, help displays only the remaining flag but loses the configured section heading. Preserve that grouping for either short or long flag conflicts and retain the existing conflict behavior.",
+    "source": ["lib", "index.js"], "hidden": "tests/helpGroup.test.js",
+    "expected": {"public": 78, "hidden": 29, "parent_failures": 2},
+    "public": ["tests/helpGroup.test.js", "tests/command.helpOption.test.js", "tests/command.help.test.js", "tests/help.visibleOptions.test.js"]
+  },
+  {
+    "task": "spaced-requirement", "group": "symptom", "project": "pypa/packaging",
+    "fix": "5a7d3386d2777180a381eb947f21293124ce8df5",
+    "prompt": "A package requirement such as 'demo===arbitrarystring,>= 1' is rejected when there is whitespace after the second operator. Accept the legal whitespace in lists of specifiers, including inside parentheses or before an environment marker. Preserve invalid-input checks.",
+    "source": ["src"], "hidden": "tests/test_requirements.py",
+    "expected": {"public": 7925, "hidden": 5412, "parent_failures": 4},
+    "public": ["tests/test_requirements.py", "tests/test_markers.py", "tests/test_tokenizer.py"]
+  }
+]

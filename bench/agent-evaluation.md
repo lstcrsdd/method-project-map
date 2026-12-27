@@ -1,6 +1,6 @@
 # Does Project Map help an agent finish a real fix?
 
-This is the plan for the next experiment in [issue #12](https://github.com/lstcrsdd/method-project-map/issues/12). The [current measurements](reports/context-cost.md) cover lookup size and historical test recommendations. The trial below has not run yet.
+This protocol was set before the [first real-fix pilot](reports/real-pilot.md) for [issue #12](https://github.com/lstcrsdd/method-project-map/issues/12). The [earlier measurements](reports/context-cost.md) cover lookup size and historical test recommendations. The larger evaluation on independent tasks is still pending.
 
 ## A verified fix
 
@@ -29,3 +29,44 @@ For each attempt record a task ID, mode, repeat, tool versions, completion statu
 For each arm, divide **all uncached input tokens spent** by **the number of verified fixes**. Include failures, timeouts and retries in the numerator. Each independent trial can earn at most one success. With zero successes or incomplete usage, mark the comparison inconclusive. Record harness failures separately and rerun matched pairs under the same settings.
 
 The target is a reduction of at least 20% without a lower observed pass rate. Report paired 95% intervals by resampling whole tasks with both arms and all repeats together. Publish results by repository and task type, including every regression. If the interval for the usage ratio includes 1, report the uncertainty. Check elapsed time, output, actual cost where available and lost failing tests separately. A smaller prompt alone does not establish a cheaper fix.
+
+## Reproducing the first pilot
+
+The [six-task manifest](real_tasks.json) gives the prompts, public regression files, expected counts and upstream commits. Each workspace contains a subset of the first parent with the source tree, old tests and files needed to run them. The agent sees a `check` script. The held-out evaluator runs the old public selection separately, then replaces one test module with its upstream counterpart in another fresh tree. That module also contains existing tests. Do not add its entire test count to the public count. Nano Stores and Commander.js use Node's built-in runner and a dependency-free subset of their suites. The Humanize source export needs a generated version placeholder.
+
+### Inspect results without an agent account
+
+From the repository root, recompute the primary metric and paired interval with the Python standard library alone.
+
+```sh
+python3 bench/pilot_metrics.py bench/reports/real-pilot.json
+```
+
+A row records one attempt. `tools` counts completed shell commands, including combined commands as one. `map_calls` counts explicit pmap navigation commands after the overview. `first_path_command` is the index of the first shell command that explicitly mentions a path changed by the upstream fix. This diagnostic is computed after the agent finishes. `command_chars` counts raw command output characters in CLI events. `check_only_chars` covers standalone `./check` invocations. `git_help_pages` counts Git diff usage banners. These describe what tools returned. The model may see truncated text. `order` is submission order within a concurrent pair. `seconds` includes `setup_seconds` and the Codex process through its final answer. The common workspace copy and independent grading are excluded.
+
+### Repeat the runs
+
+Use disposable, isolated environments for upstream code and agent patches. Keep private data and credentials out of the workspaces and run verification without network access. The scripts use clean snapshots, a reduced test environment and Codex workspace-write mode. The Python evaluator itself is not a security sandbox. Only use trusted fixtures and inspect proposed patches before executing them. Keep all raw logs private. Publish only reviewed, sanitized rows.
+
+The pilot used macOS, Python 3.14.8, pytest 9.0.2 with plugin autoload disabled, Node 24.24.0, ripgrep 16.0.0, Codex CLI 0.180.0-alpha.5.1 and `gpt-6.1-sol` with medium effort. The map ran from [the pinned source](https://github.com/lstcrsdd/method-project-map/tree/f8c542f113a95870273f8404d8b3296d4ec938ff) with tree-sitter 0.26.0, tree-sitter-typescript 0.23.2 and tree-sitter-javascript 0.25.0. Use a separate install with the optional language grammars. The tokenizer for the optional text audit was tiktoken 0.14.0 with `o200k_base`.
+
+Set `clones` to a directory with Git clones named `humanize`, `click`, `nanostores`, `packaging` and `commander.js` containing the manifest commits and first parents. Set `pmap` to the absolute path of the pinned launcher. Use the same test interpreter for preparation and grading. Keep the temporary workspace directories available until grading is complete.
+
+```sh
+set -e
+clones=/path/to/clones
+pmap=/absolute/path/to/pmap
+out=$(mktemp -d)
+python3 bench/real_fixes.py "$clones" "$out/controls"
+python3 bench/pilot_agent.py stage "$out/run" --clones "$clones" --pmap "$pmap"
+```
+
+The following **launches 36 model sessions** using the signed-in Codex CLI. Review the staging results first. For a smaller smoke run, `--start 0 --stop 1` selects just the first pair. Continue with `--start 1` on the same staged set. Existing event files are never overwritten by the launcher.
+
+```sh
+python3 bench/pilot_agent.py launch "$out/run"
+python3 bench/grade_pilot.py "$clones" "$out/run" > "$out/attempts.json"
+python3 bench/pilot_metrics.py "$out/attempts.json"
+```
+
+To reproduce only the post-hoc text comparison, use the same test environment with tiktoken installed and run `python3 bench/pilot_text.py "$clones" "$pmap"`. It uses local Git objects and launches no agent. Only the six trial prompts and the initial source trees inform the queries. The script looks at the upstream diff after generating the text to check which filenames were visible.

@@ -1,0 +1,94 @@
+"""Recheck each patch against clean public and held-out files. Publish only counts."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+
+if __package__:
+    from .real_fixes import TASKS, evaluate, test_counts, upstream_paths
+else:
+    from real_fixes import TASKS, evaluate, test_counts, upstream_paths
+
+
+def usage(events, paths=()):
+    """Count CLI usage once per completed turn, never by summing tool wrappers."""
+    turns = [e.get("usage") or {} for e in events if e["type"] == "turn.completed"]
+    items = [e["item"] for e in events if e["type"] == "item.completed"]
+    commands = [i for i in items if i["type"] == "command_execution"]
+    if any(i["type"] == "mcp_tool_call" for i in items):
+        raise ValueError("Unexpected MCP use. Review this pair before scoring.")
+
+    def total(key):
+        if not turns or any(t.get(key) is None for t in turns):
+            return None
+        return sum(t[key] for t in turns)
+
+    pattern = r"(?:^|[\s;&|('\"])(?:[^\s'\"]*/)?pmap\s+(?:find|show|source|context|impact|scan|check)\b"
+    # The CLI includes wrapper events as well as actual shell invocations.
+    # Character counts describe returned text, not model input token usage.
+    pure_check = sum(len(c.get("aggregated_output") or "") for c in commands
+                     if c["command"].split()[-1:] == ["./check"] and len(c["command"].split()) <= 3)
+    git_help = sum((c.get("aggregated_output") or "").count("usage: git diff --no-index")
+                   for c in commands)
+    first = next((i for i, c in enumerate(commands, 1)
+                  if any(path in c["command"] for path in paths)), None)
+    return dict(input_total=total("input_tokens"), cached=total("cached_input_tokens"),
+                output=total("output_tokens"), tools=len(commands),
+                first_path_command=first,
+                check_only_chars=pure_check, git_help_pages=git_help,
+                command_chars=sum(len(c.get("aggregated_output") or "") for c in commands),
+                map_calls=sum(len(re.findall(pattern, c["command"])) for c in commands),
+                ran_check=any("./check" in c["command"] for c in commands))
+
+
+def grade(slot, clones, case):
+    job = json.loads((slot / "job.json").read_text())
+    folder = Path(job.pop("folder"))
+    timing = json.loads((slot / "time.json").read_text())
+    if timing["status"] not in (0, 124):
+        raise ValueError(f"Check failed CLI run {slot.name}")
+    events = [json.loads(line) for line in (slot / "events.jsonl").read_text().splitlines() if line.strip()]
+    if (job["task"] != case["task"] or job["mode"] not in ("baseline", "map")
+            or type(job["repeat"]) is not int
+            or slot.name != f"{case['task']}-{job['repeat']}-{job['mode']}"):
+        raise ValueError(f"Unmatched attempt {slot.name}")
+    row = {k: job[k] for k in ("task", "repeat", "mode", "order", "setup_seconds", "overview_chars")}
+    row.update(usage(events, upstream_paths(clones, case)), seconds=round(timing["seconds"] + job["setup_seconds"], 4),
+               timed_out=timing["status"] == 124)
+    if row["timed_out"]:
+        row.update(input_total=None, cached=None, output=None)
+    if row["mode"] == "baseline" and row["map_calls"]:
+        raise ValueError(f"Map used in control {slot.name}")
+    for suite, (status, log) in evaluate(clones, case, folder).items():
+        (slot / (suite + ".log")).write_text(log, encoding="utf-8")
+        row[suite] = test_counts(status, log)
+        if sum(row[suite].values()) != case["expected"][suite]:
+            raise ValueError(f"Incomplete {suite} test run at {slot.name}")
+    row["success"] = timing["status"] == 0 and not (row["public"]["failed"] or row["hidden"]["failed"])
+    return row
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("clones", type=Path)
+    parser.add_argument("run", type=Path)
+    args = parser.parse_args()
+    rows = []
+    for repeat in range(1, 4):
+        for case in TASKS:
+            for mode in ("baseline", "map"):
+                slot = args.run / f"{case['task']}-{repeat}-{mode}"
+                if not (slot / "time.json").exists():
+                    raise SystemExit(f"Attempt missing or still running at {slot.name}")
+                row = grade(slot, args.clones, case)
+                print(slot.name, row["success"], file=sys.stderr)
+                rows.append(row)
+    print(json.dumps(rows, indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

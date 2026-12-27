@@ -36,7 +36,7 @@ The [earlier Codex experiment](round3-codex-2026-10-19.md) used six injected bug
 | Uncached input tokens | 1.00 | 0.80–1.14 |
 | Output tokens | 0.85 | 0.71–0.98 |
 
-The evidence supports shorter command output in that experiment. Total and uncached input savings remain uncertain. The experiment predates the current ranking. The [next evaluation](../agent-evaluation.md) will count failed attempts and include setup time on real fixes.
+The evidence supports shorter command output in that experiment. Total and uncached input savings remain uncertain. The experiment predates the current ranking. The [real-fix pilot](real-pilot.md) includes setup time, counts all attempts and measures actual Codex usage.
 
 ## Reproduce the comparison
 
