@@ -9,12 +9,14 @@ import re
 import sys
 
 if __package__:
+    from .pilot_agent import modes
     from .real_fixes import TASKS, evaluate, test_counts, upstream_paths
 else:
+    from pilot_agent import modes
     from real_fixes import TASKS, evaluate, test_counts, upstream_paths
 
 
-def usage(events, paths=()):
+def usage(events, paths=(), *, command_starts=None, setup_seconds=0):
     """Count CLI usage once per completed turn, never by summing tool wrappers."""
     turns = [e.get("usage") or {} for e in events if e["type"] == "turn.completed"]
     items = [e["item"] for e in events if e["type"] == "item.completed"]
@@ -34,11 +36,17 @@ def usage(events, paths=()):
                      if c["command"].split()[-1:] == ["./check"] and len(c["command"].split()) <= 3)
     git_help = sum((c.get("aggregated_output") or "").count("usage: git diff --no-index")
                    for c in commands)
-    first = next((i for i, c in enumerate(commands, 1)
-                  if any(path in c["command"] for path in paths)), None)
+    # Keep the original completion-order index. Overlapping commands can
+    # finish out of order, so measure elapsed time from the earliest start.
+    matches = [(i, c.get("id")) for i, c in enumerate(commands, 1)
+               if any(path in c["command"] for path in paths)]
+    first = matches[0][0] if matches else None
+    starts = command_starts or {}
+    arrival = min((starts[key] for _, key in matches if key in starts), default=None)
     return dict(input_total=total("input_tokens"), cached=total("cached_input_tokens"),
                 output=total("output_tokens"), tools=len(commands),
                 first_path_command=first,
+                first_path_seconds=round(setup_seconds + arrival, 4) if arrival is not None else None,
                 check_only_chars=pure_check, git_help_pages=git_help,
                 command_chars=sum(len(c.get("aggregated_output") or "") for c in commands),
                 map_calls=sum(len(re.findall(pattern, c["command"])) for c in commands),
@@ -52,12 +60,14 @@ def grade(slot, clones, case):
     if timing["status"] not in (0, 124):
         raise ValueError(f"Check failed CLI run {slot.name}")
     events = [json.loads(line) for line in (slot / "events.jsonl").read_text().splitlines() if line.strip()]
-    if (job["task"] != case["task"] or job["mode"] not in ("baseline", "map")
+    if (job["task"] != case["task"] or job["mode"] not in modes(adaptive=True)
             or type(job["repeat"]) is not int
             or slot.name != f"{case['task']}-{job['repeat']}-{job['mode']}"):
         raise ValueError(f"Unmatched attempt {slot.name}")
     row = {k: job[k] for k in ("task", "repeat", "mode", "order", "setup_seconds", "overview_chars")}
-    row.update(usage(events, upstream_paths(clones, case)), seconds=round(timing["seconds"] + job["setup_seconds"], 4),
+    row.update(usage(events, upstream_paths(clones, case), command_starts=timing.get("command_starts"),
+                     setup_seconds=job["setup_seconds"]),
+               seconds=round(timing["seconds"] + job["setup_seconds"], 4),
                timed_out=timing["status"] == 124)
     if row["timed_out"]:
         row.update(input_total=None, cached=None, output=None)
@@ -76,11 +86,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clones", type=Path)
     parser.add_argument("run", type=Path)
+    parser.add_argument("--adaptive", action="store_true", help="Grade baseline, map and adaptive triples")
     args = parser.parse_args()
     rows = []
     for repeat in range(1, 4):
         for case in TASKS:
-            for mode in ("baseline", "map"):
+            if (args.run / f"{case['task']}-{repeat}-adaptive").is_dir() != args.adaptive:
+                parser.error("Use the same --adaptive setting for stage and grade")
+            for mode in modes(args.adaptive):
                 slot = args.run / f"{case['task']}-{repeat}-{mode}"
                 if not (slot / "time.json").exists():
                     raise SystemExit(f"Attempt missing or still running at {slot.name}")

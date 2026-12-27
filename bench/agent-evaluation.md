@@ -70,3 +70,31 @@ python3 bench/pilot_metrics.py "$out/attempts.json"
 ```
 
 To reproduce only the post-hoc text comparison, use the same test environment with tiktoken installed and run `python3 bench/pilot_text.py "$clones" "$pmap"`. It uses local Git objects and launches no agent. Only the six trial prompts and the initial source trees inform the queries. The script looks at the upstream diff after generating the text to check which filenames were visible.
+
+## Reproducing the three-mode pilot
+
+The [adaptive trial](reports/adaptive-pilot.md) reuses the manifest and test environment. All three arms ran again. To score the [published rows](reports/adaptive-pilot.json) offline, run the following command.
+
+```sh
+python3 bench/adaptive_metrics.py bench/reports/adaptive-pilot.json
+```
+
+For fresh runs, set the paths and run the controls as above in a new output directory. Set `pmap` to an isolated install of [the experimental source](https://github.com/lstcrsdd/method-project-map/tree/fc0f99ccea2418aa08458115ed1dc0f7499a5347) with the same grammars. The ordinary and 8,000-character prompts match the first pilot. The adaptive arm receives `context . --task "$prompt" --max-chars 2000`. It sees the same map instructions and optional follow-up commands as the 8,000-character arm. Routing uses only the prompt and the parent map.
+
+```sh
+python3 bench/pilot_agent.py stage "$out/run" --clones "$clones" --pmap "$pmap" --adaptive
+# Optional initial text audit (requires tiktoken, launches no model)
+python3 bench/pilot_text.py "$clones" "$pmap" --adaptive
+```
+
+The next block **launches 54 model sessions** in 18 concurrent groups of three. Each mode occupies each submission position once per task. The range flags now select triples. Keep `--adaptive` for all three phases.
+
+```sh
+python3 bench/pilot_agent.py launch "$out/run" --adaptive
+python3 bench/grade_pilot.py "$clones" "$out/run" --adaptive > "$out/attempts.json"
+python3 bench/adaptive_metrics.py "$out/attempts.json"
+```
+
+`first_path_seconds` adds setup time to the earliest observed start event of a completed shell command explicitly mentioning an upstream production path. Paths are matched only at grading time. A missing event yields null. Command output, symbol IDs and earlier editor operations can reveal the target without a path in the shell command. The metric measures explicit mentions only. Raw commands, timestamps by command ID, local paths and session events stay private.
+
+The scorer requires complete triples, reports lost and gained successes in each comparison and applies the original decision rule to adaptive versus ordinary search. Each contrast resamples the same task clusters and keeps all repeats. The other contrasts are descriptive. A separate set of tasks is needed for independent validation.

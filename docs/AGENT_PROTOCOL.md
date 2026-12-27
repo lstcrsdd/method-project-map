@@ -37,11 +37,22 @@ The overview is plain text built by progressive disclosure (spec section 6B), ab
 
 Within each level, the most widely used code comes first. A final line says what was cut and how to get it.
 
+### Task context
+
+When a task is available before orientation, try `pmap context . --task 'Cart.total'` or `pmap_overview {"task":"Cart.total"}`. For a local patch use `git diff | pmap context . --task -`. Pass untrusted text on stdin or as an MCP argument. Keep secrets out of command lines. The formatter uses the local map and no model. A client can still send the returned text to its agent.
+
+The task budget defaults to 2,000 characters. Omit the task for the original overview (4,000 in the CLI, 8,000 in MCP). Reuse any overview already supplied. The session hook has no task and keeps its usual behaviour.
+
+- Use an exact node ID, a repository-relative path with optional line number, or a code name such as `Cart.total`, `parse_input` or `readFile`. Mark a plain word in a sentence with backticks or parentheses. A unified diff supplies paths from its file headers only.
+- Up to six matches give paths, line ranges, IDs and reasons. A `[name only]` match ignores an unmatched qualifier, so check the binding. Multiple matches are alternatives. A unique candidate can have up to three incoming references from distinct files, tests first. These follow resolved calls, imports or inheritance. A reference in a test file does not establish execution or coverage.
+- Without a match the result is the budgeted overview. For missing languages or a partial scan, check `pmap langs` and the full overview. Expand a candidate with `show` or `source`, and use `impact` for broader test selection. A small budget can omit lines or truncate the first line.
+
 ## 3. On-demand queries
 
 | Need | CLI | MCP tool |
 |---|---|---|
 | Overview | `pmap context . --max-chars N` | `pmap_overview {max_chars}` |
+| Task context | `pmap context . --task 'src/cart.py:42'` | `pmap_overview {task, max_chars}` |
 | Locate a symbol (exact, `Class.method`, or a guess) | `pmap find <name>` | `pmap_find {name}` |
 | One node: location, signature, members, uses / used by | `pmap show <node-id \| path>` | `pmap_show {ref}` |
 | Read one symbol instead of a whole file | `pmap source <node-id>` | `pmap_source {ref, context_lines}` |

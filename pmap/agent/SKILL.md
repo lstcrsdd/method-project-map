@@ -12,7 +12,7 @@ Command: `{{PMAP}}` (run from the repository root; `--repo <dir>` elsewhere). Th
 
 ## When starting a task
 
-1. Orient. In Claude Code an overview may already be in context ("Method Project Map (pmap) — static map…"). Otherwise run `{{PMAP}} context . --max-chars 8000`: packages, then files with one-line descriptions, then signatures.
+1. Reuse an overview already in context. For a known task, try `{{PMAP}} context . --task 'Cart.total'` or pass `task` to `pmap_overview`. Use a short description, identifier or path. Verify `[name only]` matches. With no match you get a small overview (2,000 characters by default). For broader orientation use `{{PMAP}} context . --max-chars 8000`. After edits inspect the changed nodes and their callers before requesting another overview.
 2. Locate instead of grepping blindly: `{{PMAP}} find <name>` (exact names, `Class.method`, or a guessed name — it suggests close matches).
 3. Inspect one node: `{{PMAP}} show <node-id | file path>` — location, signature, members, what it uses and who uses it, with line numbers. Python ids look like `sym:pkg.module:Class.method`; other languages use the file path: `sym:src/billing/invoice.ts:InvoiceService.issue`.
 4. Read only what you need: `{{PMAP}} source <node-id>` prints just that function or class. Open whole files only when the surrounding code matters.
