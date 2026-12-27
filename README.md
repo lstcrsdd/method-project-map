@@ -276,7 +276,7 @@ This installs, for Claude Code and Codex:
   A rename on one side gives `✗ new gap: …` for each platform it breaks, and a JNI or C function whose parameters stop matching gives `✗ the two sides differ now: …`. After a whole-file Write the old text is unknown, so the note says nothing about what changed.
 
 - a short **overview at session start** (a `SessionStart` hook): languages, links between languages and gaps, then packages and files;
-- a skill, a rule, and an MCP server with the tools `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_impact`, `pmap_check`, `pmap_stale` and `pmap_scan`.
+- a skill, a rule, and an MCP server with the tools `pmap_overview`, `pmap_find`, `pmap_show`, `pmap_source`, `pmap_bundle`, `pmap_impact`, `pmap_check`, `pmap_stale` and `pmap_scan`.
 
 Every change is a marked block with a backup. Codex runs the hooks once you trust them: open `/hooks` in Codex.
 
@@ -310,9 +310,21 @@ pmap run-tests -- node --test --test-reporter=spec
 
 With a fresh session ID per task, the second read skips unchanged lines 40–68. Omit the session for a full reread. The test wrapper preserves the exit status and prioritizes summaries and failure names within 2,000 characters. Add `--log NEW_FILE` before `--` to save the complete output. See [limits and data storage](docs/AGENT_PROTOCOL.md#reading-and-checking-a-change).
 
+For several known locations, group reads in one call. To see short matching definitions in the first response, add `--with-source` to your task. Use `--review` inside a Git repository to include the whitespace check and a short diff of tracked changes against HEAD.
+
+```sh
+pmap context . --task 'Cart.total' --with-source
+pmap bundle src/cart.py:40-68 tests/test_cart.py:10-22
+pmap run-tests --review -- python -m pytest -q
+```
+
+In MCP, use `pmap_overview` with `with_source: true` and `pmap_bundle` with a `refs` array. The test command runs only in the CLI.
+
 ### Benchmark
 
-The [compact trial](bench/reports/compact-pilot.md) compared 54 fresh Codex sessions on six new fixes across six repositories. Each mode passed all public and held-out checks.
+**Can one call replace several?** In a [new trial on six other fixes](bench/reports/batch-pilot.md), batch reduced shell commands from 120 to 80 compared with compact. Agent tool calls rose from 95 to 100 and uncached input per verified fix rose 5.2%. Search passed 16/18 attempts. Both map workflows passed 15/18. All eight failures involved the same Click edge case. The shortcuts remain optional. A separate follow-up passed 17/18 with 116 calls. Its token savings versus search were inconclusive.
+
+The [earlier compact trial](bench/reports/compact-pilot.md) compared 54 Codex sessions on a different set of six fixes. Each mode passed all public and held-out checks.
 
 | Metric | Ordinary search | Adaptive | Compact |
 |---|---:|---:|---:|
