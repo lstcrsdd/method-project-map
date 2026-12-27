@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- `pmap impact` now traces former dependents of deleted and moved sources in the comparison commit. The report keeps old file locations separate and labels them with the commit ID. Explicit paths still work without Git.
+- `pmap impact --tests-only --limit 3` lists the first three suggested test files. Changed tests come first, followed by nearby dependencies with calls or inheritance ahead of imports at equal distance. The MCP tool supports `tests_only` and `limit`.
+- [Replay test suggestions](bench/reports/impact-history.md) on earlier commits with the test edits held out.
+
 ## 0.7.0
 
 - `pmap impact` and `pmap_impact` trace dependent files from Git changes or explicit paths. Each result includes a source line when available. The report lists candidate tests, unmapped paths and gaps in scan coverage separately.

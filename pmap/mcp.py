@@ -64,9 +64,12 @@ TOOLS = [
     {
         "name": "pmap_impact",
         "description": "Review dependent files and test candidates via resolved links. Supply repository-relative "
-                       "paths or compare working-tree changes against a Git revision (default HEAD).",
+                       "paths or compare working-tree changes against Git (default HEAD). Removed files use "
+                       "the old revision's links and line numbers.",
         "inputSchema": {"type": "object", "properties": {
             "repo": _REPO, "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+            "limit": {"type": "integer", "minimum": 1, "default": 30},
+            "tests_only": {"type": "boolean", "description": "Show just candidate tests and coverage warnings"},
             "since": {"type": "string"}, "depth": {"type": "integer", "minimum": 1, "default": 2},
         }},
     },
@@ -147,8 +150,8 @@ class PmapServer:
         from pmap.impact import format_impact, review
 
         root = self.repo(args)
-        return format_impact(review(self.cache.get(root), root, args.get("paths"), args.get("since"),
-                                    args.get("depth", 2)))
+        report = review(self.cache.get(root), root, args.get("paths"), args.get("since"), args.get("depth", 2))
+        return format_impact(report, limit=args.get("limit", 30), tests_only=bool(args.get("tests_only")))
 
     def check(self, args: Dict[str, Any]) -> str:
         root = self.repo(args)

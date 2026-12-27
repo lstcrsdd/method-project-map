@@ -373,7 +373,7 @@ All commands: `pmap <command> --help`.
 | `pmap find NAME` | find classes, functions, methods | `--repo`, `--limit` |
 | `pmap show REF` | one node with links and users | `--repo` |
 | `pmap source REF` | source of one node | `--repo`, `--context N` |
-| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--depth N`, `--json` |
+| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
 | `pmap check FOLDER` | compare with `design.yaml`; list gaps between languages | `--design`, `--json`, `--strict`, `--include-type-only` |
 | `pmap twins FOLDER` | find the same logic written by hand in several languages; `--exec` runs the copies on the same inputs and compares the output | `--exec`, `--config FILE`, `--strict`, `--json`, `--md`, `--min-score` |
 | `pmap stale FOLDER` | changed since the last scan | `--json` |
@@ -384,6 +384,12 @@ All commands: `pmap <command> --help`.
 | `pmap shortcut` | create the app shortcut | `--remove` |
 | `pmap langs` | which language grammars are installed | `install` |
 | `pmap hook session-start` / `post-edit` | used by the Claude Code and Codex hooks | |
+
+**Review a change.** Run `pmap impact` against HEAD, or `pmap impact --since main` against another local revision. The comparison includes staged, unstaged and non-ignored untracked paths. Explicit file paths use only the current map. By default the report follows two dependency steps. `--depth 1` restricts it to direct users.
+
+For removed and moved sources, the tool reads regular source files and manifests from Git into a temporary directory, applies that revision's ignore rules and runs the scanner. No checkout or prior scan is needed. A move has an old path and a new path. Old links are evidence about the comparison commit, even if a caller has since been updated. JSON keeps them under `baseline` with the full commit ID. If the snapshot exceeds 256 MiB or cannot be read, the current report still works and `history_error` explains the gap.
+
+`pmap impact --tests-only --limit 3` prints up to three paths, one per line. Omit the limit for the full list. Warnings go to stderr. Candidate tests must be present on the current map. Changed tests come first, then the closest users, with calls and inheritance before imports at the same distance. The CLI never runs these tests. Use `--json` separately for all results, including `test_candidates`.
 
 ## 9. Troubleshooting
 

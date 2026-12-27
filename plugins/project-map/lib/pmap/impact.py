@@ -1,12 +1,11 @@
-"""Review a change by following incoming file dependencies on the current map."""
+"""Review a change by following incoming file dependencies on the current and previous maps."""
 
 from __future__ import annotations
 
-import os
-import subprocess
 from collections import defaultdict, deque
 from pathlib import Path
 
+from pmap.git_snapshot import changes, revision_map
 from pmap.langs.bridges import describe as describe_bridge
 from pmap.models import ActualMap, ActualEdge
 from pmap.twins_harvest import is_test_path
@@ -14,29 +13,7 @@ from pmap.twins_harvest import is_test_path
 
 def changed_files(root: Path, since: str | None = None) -> list[str]:
     """Net working-tree changes vs a commit, plus non-ignored untracked files."""
-    def git(*args: str, allow_missing: bool = False) -> bytes:
-        try:
-            proc = subprocess.run(["git", *args], cwd=root, capture_output=True, timeout=30)
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise ValueError(f"Cannot run Git: {exc}. Pass file paths instead.") from exc
-        if proc.returncode and not (allow_missing and proc.returncode == 1):
-            raise ValueError(proc.stderr.decode(errors="replace").strip() or "Cannot read Git changes")
-        return proc.stdout
-
-    rev = since if since is not None else "HEAD"
-    if not rev or rev.startswith("-") or "\0" in rev:
-        raise ValueError("Expected a Git revision, such as HEAD or main")
-    commit = git("rev-parse", "--verify", "--quiet", "--end-of-options", rev + "^{commit}",
-                 allow_missing=True).strip()
-    if commit:
-        tracked = git("diff", "--relative", "--no-ext-diff", "--no-renames", "--name-only", "-z",
-                      commit.decode("ascii"), "--", ".")
-    elif since is None:  # no first commit yet
-        tracked = git("ls-files", "-z", "--cached", "--", ".")
-    else:
-        raise ValueError(f"Unknown Git revision {rev!r}")
-    others = git("ls-files", "-z", "--others", "--exclude-standard", "--", ".")
-    return sorted({os.fsdecode(p) for p in (tracked + others).split(b"\0") if p})
+    return changes(root, since)[1]
 
 
 def _priority(edge: ActualEdge) -> tuple:
@@ -65,30 +42,49 @@ def impact(actual: ActualMap, paths: list[str], depth: int = 2) -> dict:
         if previous is None or _priority(edge) < _priority(previous):
             incoming[dst][src] = edge
 
-    seen = set(seeds)
-    queue = deque((path, 0) for path in seeds)
-    dependents = []
+    # At equal distance prefer an actual call site over an import, independent of seed order.
+    distance = {p: 0 for p in seeds}
+    queue = deque(seeds)
+    witnesses: dict[str, tuple[str, ActualEdge]] = {}
     while queue:
-        target, distance = queue.popleft()
-        if distance >= depth:
+        target = queue.popleft()
+        steps = distance[target] + 1
+        if steps > depth:
             continue
-        for path, edge in sorted(incoming.get(target, {}).items()):
-            if path in seen:
-                continue
-            seen.add(path)
-            queue.append((path, distance + 1))
-            dependents.append({"path": path, "distance": distance + 1, "depends_on": target,
-                               "evidence": edge.to_dict()})
+        for path, edge in incoming.get(target, {}).items():
+            if path not in distance:
+                queue.append(path)
+                distance[path] = steps
+                witnesses[path] = (target, edge)
+            elif steps == distance[path] and _priority(edge) < _priority(witnesses[path][1]):
+                witnesses[path] = (target, edge)
+
+    dependents = []
+    for path in sorted(witnesses, key=lambda p: (distance[p], p)):
+        target, edge = witnesses[path]
+        dependents.append({"path": path, "distance": distance[path], "depends_on": target,
+                           "evidence": edge.to_dict()})
 
     return {
         "depth": depth,
         "changed": seeds,
         "unmapped": sorted(requested.difference(seeds)),
         "dependents": dependents,
-        "test_candidates": sorted(p for p in seen if is_test_path(p)),
+        "test_candidates": _rank_tests(seeds, dependents),
         "missing_grammars": sorted(lang for lang, info in actual.languages.items() if not info.get("mapped")),
         "scan_errors": [e.path for e in actual.errors],
     }
+
+
+def _rank_tests(changed: list[str], dependents: list[dict]) -> list[str]:
+    """Start with edited tests, then nearest dependents, preferring calls over imports."""
+    ranks = {p: (0, False) for p in changed if is_test_path(p)}
+    for item in dependents:
+        path = item["path"]
+        if is_test_path(path):
+            rank = (item["distance"], item["evidence"]["kind"] == "imports")
+            ranks[path] = min(rank, ranks.get(path, rank))
+    return sorted(ranks, key=lambda p: (ranks[p], p))
 
 
 def review(actual: ActualMap, root: Path, paths: list[str] | None = None,
@@ -97,19 +93,59 @@ def review(actual: ActualMap, root: Path, paths: list[str] | None = None,
         raise ValueError("Choose either explicit file paths or a Git revision")
     if since is not None and not isinstance(since, str):
         raise ValueError("Expected a Git revision")
-    return impact(actual, changed_files(root, since) if paths is None else paths, depth)
+    if paths is not None:
+        return impact(actual, paths, depth)
+
+    commit, changed, removed = changes(root, since)
+    report = impact(actual, changed, depth)
+    if not removed:
+        return report
+
+    # Keep historical locations separate: old line numbers must never be shown as current.
+    try:
+        previous = revision_map(root, commit, actual.import_roots)
+    except (OSError, ValueError) as exc:
+        report["history_error"] = f"Cannot review removed paths at {commit[:12]}: {exc}"
+        return report
+    old = impact(previous, removed, depth)
+    report["baseline"] = {
+        "commit": commit,
+        "removed": old["changed"],
+        "dependents": old["dependents"],
+        "missing_grammars": old["missing_grammars"],
+        "scan_errors": old["scan_errors"],
+    }
+    report["unmapped"] = sorted(set(report["unmapped"]) - set(old["changed"]))
+    current = {n.location.path for n in actual.nodes if not n.external and n.location}
+    surviving = [item for item in old["dependents"] if item["path"] in current]
+    report["test_candidates"] = _rank_tests(report["changed"], report["dependents"] + surviving)
+    return report
 
 
-def format_impact(report: dict, limit: int = 30) -> str:
+def coverage_warnings(report: dict, limit: int = 30) -> list[str]:
+    warnings = []
+    if "history_error" in report:
+        warnings.append(report["history_error"])
+    for label, data in [("", report), ("Baseline: ", report.get("baseline", {}))]:
+        for key, message in [("missing_grammars", "Missing grammars (pmap langs install)"),
+                             ("scan_errors", "Incomplete scan")]:
+            items = data.get(key, [])
+            if items:
+                warnings.append(f"{label}{message}: {_names(items, limit)}")
+    return warnings
+
+
+def _names(items: list[str], limit: int) -> str:
+    suffix = f" (+{len(items) - limit} more)" if len(items) > limit else ""
+    return ", ".join(items[:limit]) + suffix
+
+
+def format_impact(report: dict, limit: int = 30, tests_only: bool = False) -> str:
     """Keep agent output bounded. The CLI's JSON format retains all evidence."""
-    def names(items: list[str]) -> str:
-        suffix = f" (+{len(items) - limit} more)" if len(items) > limit else ""
-        return ", ".join(items[:limit]) + suffix
+    if type(limit) is not int or limit < 1:
+        raise ValueError("limit must be a positive integer")
 
-    deps = report["dependents"]
-    lines = []
-    if report["changed"]:
-        lines.append("Review: " + names(report["changed"]))
+    def dependencies(deps: list[dict]) -> None:
         lines.append(f"Dependent files: {len(deps)} (resolved links, depth {report['depth']})")
         for item in deps[:limit]:
             edge = ActualEdge.from_dict(item["evidence"])
@@ -118,14 +154,22 @@ def format_impact(report: dict, limit: int = 30) -> str:
                          f"{describe_bridge(edge)}")
         if len(deps) > limit:
             lines.append(f"  ... {len(deps) - limit} more (use --json for all links)")
-        if report["test_candidates"]:
-            lines.append("Test candidates: " + names(report["test_candidates"]))
-    elif not report["unmapped"]:
-        lines.append("No working-tree changes.")
-    if report["unmapped"]:
-        lines.append("Outside the current map (including deleted files): " + names(report["unmapped"]))
-    if report["missing_grammars"]:
-        lines.append("Missing grammars (pmap langs install): " + names(report["missing_grammars"]))
-    if report["scan_errors"]:
-        lines.append("Incomplete scan: " + names(report["scan_errors"]))
+
+    lines = []
+    old = report.get("baseline")
+    if not tests_only:
+        if report["changed"]:
+            lines.append("Review: " + _names(report["changed"], limit))
+            dependencies(report["dependents"])
+        elif not report["unmapped"] and not old:
+            lines.append("No working-tree changes.")
+        if old and old["removed"]:
+            lines.append(f"Removed or moved files (paths and lines at {old['commit'][:12]}): "
+                         + _names(old["removed"], limit))
+            dependencies(old["dependents"])
+        if report["unmapped"]:
+            lines.append("Outside the map: " + _names(report["unmapped"], limit))
+    if report["test_candidates"] or tests_only:
+        lines.append("Test candidates: " + (_names(report["test_candidates"], limit) or "none found"))
+    lines.extend(coverage_warnings(report, limit))
     return "\n".join(lines) + "\n"
