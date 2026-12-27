@@ -19,7 +19,7 @@ The run included 11 changes and 13 edits of existing test files. Across these ch
 | Direct dependencies | 36 | 12 of 13 |
 | Up to two steps | 61 | 13 of 13 |
 | Declarations touched on the parent side, two steps | 24 | 9 of 13 |
-| Hybrid priority list, two steps | 34 | 13 of 13 |
+| Hybrid priority list, two steps | 39 | 13 of 13 |
 | First three per change, alphabetical, two steps | 31 | 12 of 13 |
 | First three per change, ranked, two steps | 31 | 13 of 13 |
 
@@ -29,9 +29,9 @@ The declaration row uses only the old line ranges in each source patch and the p
 
 ## Combining the signals
 
-The hybrid pass keeps symbol hits, adds the nearest file-level tests for declarations without a test path and includes direct test users for edits outside declarations. It keeps ties. The 27 other suggestions remain in `additional_tests`. The ranked three-file cutoff also found all co-edits on this sample with three fewer suggestions. A cutoff can exclude relevant tests when more than three exercise the change.
+The hybrid pass keeps symbol hits, adds the nearest file-level tests for declarations without a test path and includes direct test users for edits outside declarations. It keeps ties and follows call and inheritance paths within the requested depth for those fallback sources. The counts below use 0.12.0. The 22 other suggestions remain in `additional_tests`. The ranked three-file cutoff also found all co-edits on this sample with eight fewer suggestions. A cutoff can exclude relevant tests when more than three exercise the change.
 
-A second run with `--rev 22af96189d57fc976b596356a80c7b362bcde7d9` extends the same sample to 12 changes. File traversal produced 71 suggestions with 15 of 15 co-edits. Symbol traversal produced 27 with 10 of 15. Hybrid selected 39 with 15 of 15. Both runs use only the parent side of each change.
+A second run with `--rev 22af96189d57fc976b596356a80c7b362bcde7d9` extends the same sample to 12 changes. File traversal produced 71 suggestions with 15 of 15 co-edits. Symbol traversal produced 27 with 10 of 15. Hybrid selected 44 with 15 of 15. Both runs use only the parent side of each change.
 
 To compare against actual failures, run `python3 -m unittest tests.test_hybrid.TestHybrid.test_compare_to_failures_in_a_controlled_fixture`. Six tests pass before changing two calculations. Four tests reach the first calculation through resolved calls. One reaches the second through a dynamic lookup. One exercises an unchanged sibling. The hybrid list includes all five failing tests and leaves the passing one in reserve. This fixture checks a specific behavior and cannot estimate real-world accuracy.
 

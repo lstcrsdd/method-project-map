@@ -405,7 +405,9 @@ Use `pmap impact --hybrid --json` for the priority list in `test_candidates`, th
 
 For a wider run, use `pmap impact --hybrid --tests-only --include-additional`. It prints priority paths followed by the reserve, once per file. A `--limit` on this output applies to the combined list. In regular text or MCP (`include_additional: true`), each tier has its own display limit. JSON always contains both tiers.
 
-An import by a nearby test can hide a longer chain of calls. For uncovered declarations and module-level edits, the hybrid pass also checks the closest file paths made up entirely of calls or inheritance (`call_path`). These are file dependencies. Calls along the path can involve different functions in the same file. A matching test name (`name_hint`) can promote an already linked test, without adding an edge. The tool strips common test prefixes, suffixes and leading underscores for this comparison.
+A nearby test can hide a longer chain of calls. For uncovered declarations and module-level edits, the hybrid pass retains all file paths made up of calls or inheritance within the requested depth (`call_path`). These are file dependencies. Calls along a path can involve different functions in the same file. Import-only paths still use the nearest layer or direct users for mixed edits.
+
+A matching test name (`name_hint`) can promote an already linked test. For instance, `response-size.ts` matches two consecutive words in `limitResponseSize`, and `test_commands.py` matches a method’s owner `Command`. This is a ranking hint only. [See the paired test runs and remaining misses](../bench/reports/impact-failures.md).
 
 When no test is in range, the file and hybrid modes check one more step for a hint. For example, a test may import a package root that forwards to a library that imports the changed file. A report with `next_test_depth: 3` means you can repeat with `--depth 3`. Raising the depth may greatly expand the list. [External evaluation and limits](../bench/reports/impact-external.md).
 
