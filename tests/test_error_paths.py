@@ -82,6 +82,12 @@ def check_entry(text):
         self.assertNotIn("raise ValueError", mismatch)
         self.assertNotIn("raise TypeError", mismatch)
 
+    def test_requested_replacement_does_not_override_observed_error(self):
+        self.scan({"entry.py": ENTRY, "rules.py": RULES.replace(
+            "    return text", "    raise TypeError('desired message')")})
+        out = self.direct('parse_input() raises ValueError but should raise TypeError with "desired message"')
+        self.assertIn("check_entry L3", out)
+
     def test_do_not_follow_inferred_or_type_only_links_at_either_hop(self):
         self.scan({"entry.py": ENTRY, "rules.py": RULES})
         edges = self.repo.edges

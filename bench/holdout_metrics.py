@@ -13,6 +13,7 @@ from .pilot_metrics import USAGE
 MODES = ("baseline", "direct", "alternatives")
 LOCALIZATION_MODES = ("baseline", "alternatives", "localized")
 ERROR_PATH_MODES = ("baseline", "localized", "traced")
+TYPED_MODES = ("baseline", "traced", "typed")
 
 
 def add_trial_modes(parser):
@@ -22,6 +23,21 @@ def add_trial_modes(parser):
                        help="Compare search, alternatives and localized context")
     trial.add_argument("--error-paths", action="store_const", dest="modes", const=ERROR_PATH_MODES,
                        help="Compare search, localized context and traced error paths")
+    trial.add_argument("--typed", action="store_const", dest="modes", const=TYPED_MODES,
+                       help="Compare search, traced and type-aware context")
+
+
+def _validate_typed(row, timeout):
+    success = not timeout
+    for suite in ("public", "hidden", "types"):
+        counts = row.get(suite)
+        if (not isinstance(counts, dict) or set(counts) != {"passed", "failed"}
+                or any(type(n) is not int or n < 0 for n in counts.values())
+                or not sum(counts.values()) or (suite == "types" and sum(counts.values()) != 1)):
+            raise ValueError(f"Invalid {suite} counts for {row['task']}")
+        success = success and not counts["failed"]
+    if row.get("success") is not success:
+        raise ValueError(f"Inconsistent typed outcome for {row['task']}")
 
 
 def _validate(rows, modes=MODES):
@@ -33,6 +49,8 @@ def _validate(rows, modes=MODES):
             timeout = row.get("timed_out", False)
             if type(timeout) is not bool or (timeout and row.get("success")):
                 raise ValueError(f"Invalid timeout for {task} repeat {repeat} {mode}")
+            if modes == TYPED_MODES:
+                _validate_typed(row, timeout)
             # The grader discards partial CLI usage on timeout. Never count that as zero.
             if any(key not in row or (row[key] is None) != timeout for key in USAGE):
                 raise ValueError(f"Invalid token usage for {task} repeat {repeat} {mode}")

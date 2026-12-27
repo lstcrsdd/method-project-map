@@ -100,6 +100,12 @@ def _routes(nodes, edges, names):
 def find_error_path(nodes, edges, names, task, read, words):
     """Prefer a reachable matching error, then a resolved use of the named class."""
     errors = set(re.findall(r"\b(?:[A-Z]\w*)?(?:Error|Exception|Warning|Interrupt|Exit|Iteration)\b", task))
+    # Prefer what happened to the desired replacement in "raises A, should raise B".
+    observed = set(re.findall(
+        r"\b(?:raises|throws|threw|raised|fails with|падает с)\s+[`'\"]?(?:[\w.]+\.)?([A-Z]\w*)", task))
+    observed &= errors
+    if observed:
+        errors = observed
     classes = {nodes[key].name for key in names if nodes[key].kind == "class"}
     messages = [s.casefold() for _, s in re.findall(r"""(?<!\w)([`'"])([^\n]{4,100}?)\1""", task)
                 if s not in errors | classes][:8]
@@ -132,7 +138,7 @@ def find_error_path(nodes, edges, names, task, read, words):
                 use = (operand, error) in constructors[node.id]
                 if calls is None and not use:
                     continue
-                if errors and error not in errors and not use:
+                if errors and error not in errors and (observed or not use):
                     continue
                 body = "\n".join(lines[line - 1:min(line + 7, end)])[:4096]
                 literal = any(msg in body.casefold() for msg in messages)

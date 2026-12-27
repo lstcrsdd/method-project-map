@@ -17,6 +17,11 @@ import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 
+if __package__:
+    from .type_probe import check_types, validate_case
+else:
+    from type_probe import check_types, validate_case
+
 TASKS = json.loads(Path(__file__).with_name("real_tasks.json").read_text(encoding="utf-8"))
 COMPACT_TASKS = json.loads(Path(__file__).with_name("compact_tasks.json").read_text(encoding="utf-8"))
 BATCH_TASKS = json.loads(Path(__file__).with_name("batch_tasks.json").read_text(encoding="utf-8"))
@@ -151,10 +156,10 @@ def evaluate(clones, case, attempt=None, *, fixed=False):
     """Apply production files only to fresh parent copies with immutable test inputs."""
     result = {}
     with tempfile.TemporaryDirectory() as tmp:
-        for hidden in (False, True):
-            label = "hidden" if hidden else "public"
+        suites = ("public", "hidden", "types") if "type_probe" in case else ("public", "hidden")
+        for label in suites:
             root = Path(tmp) / label
-            prepare(clones, case, root, fixed=fixed, hidden=hidden)
+            prepare(clones, case, root, fixed=fixed, hidden=label != "public")
             if attempt is not None:
                 for path in root.rglob("*"):
                     rel = path.relative_to(root)
@@ -164,7 +169,7 @@ def evaluate(clones, case, attempt=None, *, fixed=False):
                                 or attempt.resolve() not in other.resolve().parents):
                             raise ValueError(f"Outside source {rel}")
                         shutil.copyfile(other, path)
-            result[label] = check(root)
+            result[label] = check_types(root, case) if label == "types" else check(root)
     return result
 
 
@@ -173,12 +178,23 @@ def controls(clones, output, cases):
     output.mkdir(parents=True, exist_ok=True)
     for case in cases:
         failures = None
+        if "type_probe" in case:
+            validate_case(case)
+        elif not case["expected"]["parent_failures"]:
+            raise ValueError("A parent regression is required")
         for side in ("parent", "fixed"):
             for trial in (1, 2):
                 checks = evaluate(clones, case, fixed=side == "fixed")
+                if "type_probe" in case and set(checks) != {"public", "hidden", "types"}:
+                    raise ValueError("Incomplete typed controls")
                 for suite, (status, log) in checks.items():
                     name = f"{case['task']}-{side}-{trial}-{suite}"
                     (output / (name + ".log")).write_text(log, encoding="utf-8")
+                    if suite == "types":
+                        if status != int(side == "parent" and case["type_fails"]):
+                            raise SystemExit(f"Unexpected result for {name}. Inspect the log.")
+                        print(name, status, flush=True)
+                        continue
                     counts = test_counts(status, log)
                     total = counts["passed"] + counts["failed"]
                     if total != case["expected"][suite]:
@@ -190,7 +206,7 @@ def controls(clones, output, cases):
                             raise SystemExit(f"Inconsistent test failures in {name}")
                         failures = ids
                     print(name, status, counts, flush=True)
-                    if status != int(side == "parent" and suite == "hidden"):
+                    if status != int(side == "parent" and suite == "hidden" and case["expected"]["parent_failures"] > 0):
                         raise SystemExit(f"Unexpected result for {name}. Inspect the log.")
 
 

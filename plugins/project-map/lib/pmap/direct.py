@@ -12,7 +12,9 @@ from pmap.adaptive import _matches, _references, format_task_context
 from pmap.error_paths import find_error_path
 from pmap.models import ActualNode
 from pmap.query import source_lines
+from pmap.stack_frames import match_frames
 from pmap.twins_harvest import is_test_path
+from pmap.type_context import explicit_declaration, related_types
 
 
 _STOP = set("""
@@ -414,6 +416,33 @@ def _trace_excerpt(trace, sources, ranked, room, nodes, edges, task):
     return path + text + _alternatives(ranked, shown, room - len(text))
 
 
+def _stack_excerpt(frames, sources, nodes, edges, task, budget):
+    """A frame is observed evidence, even when the error is implicit."""
+    header = "Reported stack (verify). Innermost matched local frame first.\n"
+    room = budget - len(header)
+    if not frames:
+        return "No matching local stack frame. Check paths, lines and revision.\n"[:budget]
+    hits = []
+    for node, line in frames:
+        loc = node.location
+        lines = sources.read(loc.path)
+        if loc.line_end > len(lines):
+            node = replace(node, location=replace(loc, line_end=len(lines)))
+        hits.append(_Hit(node, lines, {}, set(), set(), f"frame L{line}", line))
+    types = related_types(nodes, edges, [h.node for h in hits], task, sources, room // 4)
+    room -= len(types)
+    reserve = 0
+    if len(hits) > 1:
+        reserve = len(_excerpt(hits[1], room * 2 // 5))
+    text = _excerpt(hits[0], room - reserve) or _excerpt(hits[0], room)
+    if not text:
+        node, line = frames[0]
+        return f"Reported frame: {node.location.path}:{line}\n"[:budget]
+    if reserve:
+        text += _excerpt(hits[1], room - len(text))
+    return header + text + types
+
+
 def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, design=None) -> str:
     """Return candidate code or fall back to ordinary task navigation when evidence is weak."""
     if not isinstance(task, str) or not task.strip() or type(max_chars) is not int or max_chars < 1:
@@ -422,6 +451,13 @@ def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, 
     if not re.search(r"^(?:\+\+\+|---) ", task, re.M):
         query = task[:8000]
         sources = _Sources(Path(root).resolve())
+        declaration = explicit_declaration(actual, query, sources, max_chars)
+        if declaration:
+            return declaration
+        stack = task if len(task) <= 16000 else query + "\n" + task[-8000:]
+        frames = match_frames(stack, nodes, sources)
+        if frames is not None:
+            return _stack_excerpt(frames, sources, nodes, actual.edges, stack, max_chars)
         hits, weights, trace = _search(nodes, query, sources, actual.edges)
         arguments = re.findall(r"\b([A-Za-z_]\w*)\s*=(?![=>])", query)
         keywords = {word for arg in arguments for word in _words(arg)}
@@ -436,29 +472,34 @@ def format_direct_context(actual, task: str, root: Path, max_chars: int = 2800, 
             header = title + "Ranges mark definitions. Numbered lines may be excerpts.\n" + warning
             primary = ranked[0][1]
             second = _second(ranked)
+            candidates = ([trace.owner] if trace else []) + [primary.node]
+            if second:
+                candidates.append(second.node)
+            types = related_types(nodes, actual.edges, candidates, query, sources, max_chars // 4)
+            available = max_chars - len(types)
             shown = {primary.node.location.path}
             short = title + "Excerpts.\n" + warning
-            room = max_chars - len(header)
+            room = available - len(header)
             if trace:
                 traced = _trace_excerpt(trace, sources, ranked, room, nodes, actual.edges, query)
                 if traced:
-                    return header + traced
+                    return header + traced + types
             if second:
                 # Keep the lexical file shortlist independent of the method
                 # ranking. Reserve space only when sharing a large budget.
                 paths = shown | {second.node.location.path}
                 hints = _alternatives(lexical, paths, 180)
                 if hints and room >= 1600 and not primary.reason:
-                    room = min(room, max_chars - len(short) - len(hints))
+                    room = min(room, available - len(short) - len(hints))
                 text, extra = _pair(primary, second, room)
                 if extra:
                     text += extra
                     shown = paths
                 else:
-                    text = _excerpt(primary, max_chars - len(header))
+                    text = _excerpt(primary, available - len(header))
             else:
                 text = _excerpt(primary, room)
             if text:
-                hints = _alternatives(lexical, shown, max_chars - len(short) - len(text))
-                return short + text + hints if hints else header + text
+                hints = _alternatives(lexical, shown, available - len(short) - len(text))
+                return (short if hints else header) + text + types + hints
     return format_task_context(actual, task, min(max_chars, 2000), design=design)
