@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0
+
+- Rank tests behind two star re-exports using named imports and resolved calls. Keep ambiguous paths and ordinary runtime imports in priority. Preserve the wider list with `--include-additional`.
+- Track TypeScript interface extension as type-only and retry parsing consecutive generic interface signatures. Use a `usage_hint` for named calls through a module that constructs the class and binds a matching method.
+- Record named ES import aliases in the optional PMF field `import_bindings`. Rescan to populate it. Maps without this field retain wider re-export coverage.
+- [Replay 30 TypeScript changes](bench/reports/impact-ts.md). Priority fell from 488 to 253 suggestions with the same 217 of 219 failures reached. Two tests failed through shared state in Valibot. Replaying the previous 59 JS and TS changes reduced suggestions from 1,555 to 1,396 without losing any previously reached failing file.
+
 ## 0.15.0
 
 - Track direct method calls on local constants constructed from JS and TS imports inside callbacks. Retain wider file coverage when an untyped method call could hide indirect users.

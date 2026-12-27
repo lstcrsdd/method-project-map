@@ -104,12 +104,18 @@ class TestExternalReplay(unittest.TestCase):
         self.assertEqual(result["files"]["checked_without_failure"], 2)
 
     def test_nested_typescript_replay_never_overlays_colocated_tests(self):
-        root = "packages/remeda/src/"
-        (self.root / root).mkdir(parents=True)
-        paths = [root + name for name in ("run.ts", "run.test.ts", "run.test-d.ts",
-                                          "run.test-prop.ts", "run.spec.ts", "api.d.ts")]
+        layouts = {"remeda/remeda": "packages/remeda/src/", "toss/es-toolkit": "src/",
+                   "fabian-hiller/valibot": "library/src/"}
+        paths = []
+        for root in layouts.values():
+            (self.root / root).mkdir(parents=True)
+            paths.extend(root + name for name in ("run.ts", "run.test.ts", "run.test-d.ts",
+                                                  "run.test-prop.ts", "run.spec.ts", "api.d.ts"))
         parent = self.commit(dict.fromkeys(paths, "A"))
         commit = self.commit(dict.fromkeys(paths, "B"))
         with patch("bench.impact_failures.evaluate") as evaluate, patch("bench.impact_failures.langs.available"):
-            predict(self.root, commit, 2, "remeda/remeda")
-            evaluate.assert_called_once_with(self.root, commit, parent, [root + "run.ts"], 2)
+            for project, root in layouts.items():
+                with self.subTest(project=project):
+                    evaluate.reset_mock()
+                    predict(self.root, commit, 2, project)
+                    evaluate.assert_called_once_with(self.root, commit, parent, [root + "run.ts"], 2)

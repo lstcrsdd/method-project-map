@@ -63,7 +63,7 @@ In your own repository, run `pmap impact` to review staged, unstaged and untrack
 
 **Which tests should I run first?** For Git changes, `pmap impact --tests-only` now prints the hybrid shortlist. Add `--include-additional` to print the reserve next. On [48 historical changes across four Python projects](bench/reports/impact-dispatch.md), hybrid selected 333 paths against 561 in file mode. Both reached all 37 files with reproduced failures.
 
-On [59 historical JavaScript and TypeScript changes](bench/reports/impact-js.md), hybrid reduced priority suggestions from 1,863 to 1,555. It selected all 70 failing files that already existed. One newly added file was invisible to the blind replay. The final ten changes alone produced a longer shortlist.
+On [30 TypeScript changes in four projects](bench/reports/impact-ts.md), version 0.16.0 cut the priority list from 488 to 253 files. Both versions reached 217 of 219 reproduced failures. Two Valibot tests failed only when they shared state with another failing test. On the [earlier 59 JS and TS changes](bench/reports/impact-js.md), the shorter list still reached every failing file present in the parent revision.
 
 **Upgrading from 0.13 or earlier?** Use `pmap impact --files --tests-only` in scripts that expect the old list. Explicit file paths still use file mode. In Git reviews, `--json` separates `test_candidates` and `additional_tests` and shows the reason for each path in `test_reasons`. Static analysis can miss dynamic calls. Run the full suite before merging.
 
