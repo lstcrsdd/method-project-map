@@ -10,10 +10,26 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from bench import grade_pilot, holdout, holdout_metrics, localization_replay, pilot_agent, real_fixes, type_probe
+from bench import grade_pilot, holdout, holdout_metrics, localization_replay, member_replay
+from bench import pilot_agent, real_fixes, type_probe
 
 
 class TestMemberRunner(unittest.TestCase):
+    def test_member_ranges_distinguish_hints_headers_and_edited_lines(self):
+        target = dict(task="demo", path="index.d.ts", name="read", kind="overload", start=3, end=6)
+        texts = dict(hint="Check type declaration: index.d.ts:5\n",
+                     header="# index.d.ts:3-6\n3  function read(\n",
+                     full="# index.d.ts:3-6\n3  function read(\n5    val: string,\n")
+        changes = {"index.d.ts": [range(5, 6)]}
+        lengths = {"index.d.ts": 8}
+        row, = member_replay.score([target], texts, changes, lengths)
+        self.assertEqual(row["hint"], dict(visible=False, edit_visible=False))
+        self.assertEqual(row["header"], dict(visible=True, edit_visible=False))
+        self.assertEqual(row["full"], dict(visible=True, edit_visible=True))
+        for bad in ([target, target], [dict(target, end=9)], [dict(target, end=4)], [dict(target, kind="bad")]):
+            with self.assertRaises(ValueError):
+                member_replay.score(bad, texts, changes, lengths)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

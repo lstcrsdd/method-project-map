@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0
+
+- Follow named and wildcard re-exports in local Python and TypeScript code, including aliases in package stubs. Rank overloads using the owner, arguments and literal values. Distinguish property reads and writes.
+- Keep a locator for the outermost matched caller when a traceback contains more than two local definitions.
+- [Measure public type lookup](bench/reports/members.md) on 12 new fixes with mandatory consumer checks, including TypeScript declaration diagnostics. Audit overload and property locations separately.
+
 ## 0.25.0
 
 - Match Python, pytest and Node.js stack frames in direct context, including implicit errors. Show a second local frame when available and prioritize observed exceptions over requested replacements.

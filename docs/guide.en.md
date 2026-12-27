@@ -360,7 +360,18 @@ pmap bundle src/parser.py:28-42 src/parser.pyi:14-20
 
 Supply the log as the task string in MCP. Python tracebacks, short pytest frames and Node.js stacks can point directly at implicit failures. A response headed `Reported stack` shows up to two distinct matching local definitions in order from the innermost frame. A stale line, a different function name or a renamed build file can prevent a match. If no frame matches, check the checkout and try a short symptom without the stack. The map does not apply JavaScript source maps.
 
-The same budget can include a neighboring `.pyi`, `.d.ts`, `.d.mts` or `.d.cts` file or a declaration imported by a typed function. If you see only a path, check whether you need to add the public name there. Read a range with `source` or `bundle`. Type hints are candidates. Run the package’s type checker on a consumer before relying on them.
+The same budget can include a neighboring `.pyi`, `.d.ts`, `.d.mts` or `.d.cts` file, a type from a resolved signature import, or a declaration behind a local re-export. When more than two local stack frames match, look for `Outer frame` to see which API called into the helper.
+
+For an overload, include the argument count, named arguments or literal values. For a property, include the public owner and an assignment if looking for a setter. Use these examples in separate checkouts of HTTPX and Remeda respectively.
+
+```sh
+pmap context . --direct --task 'httpx.HTTPError.request'
+pmap context . --direct --task 'R.add(5)(10)'
+```
+
+In MCP pass the same text as `task` with `direct: true`. The first example finds the getter in `httpx/_exceptions.py`. The second finds the signature in `packages/remeda/src/add.ts` that accepts one number and returns a function. Read neighboring overloads with `pmap source packages/remeda/src/add.ts --lines 25-40`.
+
+A label like `type declaration candidate L33` points to a likely match. Local aliases and star exports can lead to the same declaration. The search follows up to four export steps. Complex nested expressions, generic inference, dynamic exports and conflicting wildcard names can produce an incomplete or wrong match. Verify the consumer with mypy or TypeScript and run the runtime tests.
 
 If the match looks wrong, look under `Other candidates` for up to three more files. For example, for `src/upload.py:42` read nearby lines with `pmap source src/upload.py --lines 32-52`. Drop `--direct` for ordinary task navigation. Use either `--direct` or `--with-source`.
 
