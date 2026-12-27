@@ -1,5 +1,7 @@
 # Hybrid test selection on 38 new changes
 
+This report records [0.13.0](https://github.com/lstcrsdd/method-project-map/tree/4a6a67905f9b35c698589ffd5b84fce9dc3871ad). See the [0.14.0 follow-up](impact-dispatch.md) for the Click and Jinja cases and the new repository sample.
+
 Version 0.13.0 kept the same 28 of 30 failing files in priority as 0.12.0, with 410 suggestions instead of 471. The two remaining files are in the reserve. File mode remains the default. To run the shortlist first and still see all candidates, use `pmap impact --hybrid --tests-only --include-additional`.
 
 ## What changed in Packaging

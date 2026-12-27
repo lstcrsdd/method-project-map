@@ -373,7 +373,7 @@ All commands: `pmap <command> --help`.
 | `pmap find NAME` | find classes, functions, methods | `--repo`, `--limit` |
 | `pmap show REF` | one node with links and users | `--repo` |
 | `pmap source REF` | source of one node | `--repo`, `--context N` |
-| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--symbols`, `--hybrid`, `--include-additional`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
+| `pmap impact [paths...]` | Dependent files and candidate tests | `--repo`, `--since REV`, `--files`, `--symbols`, `--hybrid`, `--include-additional`, `--depth N`, `--tests-only`, `--limit N`, `--json` |
 | `pmap check FOLDER` | compare with `design.yaml`; list gaps between languages | `--design`, `--json`, `--strict`, `--include-type-only` |
 | `pmap twins FOLDER` | find the same logic written by hand in several languages; `--exec` runs the copies on the same inputs and compares the output | `--exec`, `--config FILE`, `--strict`, `--json`, `--md`, `--min-score` |
 | `pmap stale FOLDER` | changed since the last scan | `--json` |
@@ -395,9 +395,11 @@ The default depth of two counts resolved links between individual nodes, includi
 
 For removed and moved sources, the tool reads regular source files and manifests from Git into a temporary directory, applies that revision's ignore rules and runs the scanner. No checkout or prior scan is needed. A move has an old path and a new path. Old links are evidence about the comparison commit, even if a caller has since been updated. JSON keeps them under `baseline` with the full commit ID. If the snapshot exceeds 256 MiB or cannot be read, the current report still works and `history_error` explains the gap.
 
-`pmap impact --tests-only --limit 3` prints up to three paths, one per line. Omit the limit for the full list. Warnings go to stderr. Candidate tests must be present on the current map. Changed tests come first, then the closest users, with calls and inheritance before imports at the same distance. The CLI never runs these tests. Use `--json` separately for all results, including `test_candidates`.
+Git comparisons use hybrid ranking by default, including `--since`. The output of `pmap impact --tests-only` is the priority list. Add `--limit 3` for the first three paths or `--include-additional` to include the reserve. Warnings go to stderr. The CLI never runs tests.
 
-**Choose tests to run first.** Run `pmap impact --hybrid --tests-only` for Git changes or `pmap impact --hybrid Class.method --tests-only` for a named declaration. Use `--since` or `--depth` as above. MCP accepts `{"hybrid": true, "tests_only": true}` with optional names or IDs in `paths`. Choose one of `--symbols` and `--hybrid`.
+For the pre-0.14 behavior, use `pmap impact --files` or MCP `{"hybrid": false}`. Use `review(..., hybrid=False)` in Python. File mode orders changed tests first, then the closest users, with calls and inheritance before imports at the same distance. Explicit file paths still select this mode.
+
+**Choose tests to run first.** Run `pmap impact --hybrid --tests-only` for Git changes or `pmap impact --hybrid Class.method --tests-only` for a named declaration. Use `--since` or `--depth` as above. MCP accepts `{"hybrid": true, "tests_only": true}` with optional names or IDs in `paths`. The `--files`, `--symbols` and `--hybrid` flags are mutually exclusive.
 
 The priority list starts with edited tests (`edited`) and tests connected to changed declarations (`symbol`). For each declaration without a test path, it adds all tests tied at the closest file distance (`nearest_file`). In mixed edits, direct test users of files with module-level changes also qualify. With no selected declarations or an incomplete scan the tool retains the wider candidates (`file_fallback`). A missing Git snapshot triggers the same precaution for available results.
 
@@ -411,7 +413,9 @@ For uncovered declarations and files with only module-level edits, `call_path` a
 
 Alongside Python test modules, likely support files such as `conftest.py` and example apps usually go to the reserve. The tool looks for filenames beginning with `test` or ending in `_test.py`, names starting with `test` or `Test`, and the hooks `load_tests` and `runTest`. Edited tests still come first. Check the reserve if your project uses custom test discovery.
 
-A matching test name (`name_hint`) can promote an already linked test. For instance, `response-size.ts` matches two consecutive words in `limitResponseSize`, and `test_commands.py` matches a method’s owner `Command`. This is a ranking hint only. [See the paired test runs and remaining misses](../bench/reports/impact-validation.md).
+A Python `usage_hint` looks for tests that may exercise a method indirectly, for example through a property or decorator. The method must call the changed declaration. The test must call the owning class or a matching factory that accepts that class as a type parameter. A matching test class name or two shared words in the method and test names provide additional evidence. This can promote an existing candidate only. Verify the runtime path before relying on it.
+
+A matching test name (`name_hint`) can promote an already linked test. For instance, `response-size.ts` matches two consecutive words in `limitResponseSize`, and `test_commands.py` matches a method’s owner `Command`. This is a ranking hint only. [See the paired test runs and limitations](../bench/reports/impact-dispatch.md).
 
 When no test is in range, the file and hybrid modes check one more step for a hint. For example, a test may import a package root that forwards to a library that imports the changed file. A report with `next_test_depth: 3` means you can repeat with `--depth 3`. Raising the depth may greatly expand the list. [External evaluation and limits](../bench/reports/impact-external.md).
 

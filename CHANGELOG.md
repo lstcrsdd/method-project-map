@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- **Default change for Git reviews.** `pmap impact` and `pmap impact --since REV` now prioritize tests with hybrid ranking. This affects `--tests-only`, JSON, MCP and Python `review()`. For both tiers use `--include-additional` or read `test_candidates` and `additional_tests` in JSON. Scripts needing the former list can use `--files` or set `hybrid` to false. Explicit file paths still use file mode.
+- Add a Python `usage_hint` for tests that exercise methods through classes or typed factories. The ranking recovered the earlier Click and Jinja misses without changing resolved links.
+- [Check 48 changes in four other projects](bench/reports/impact-dispatch.md). Both hybrid versions included all 37 files with repeated failures in 333 suggestions, compared with 561 in file mode. A new counter tracks changes for which every observed failing file was selected.
+
 ## 0.13.0
 
 - Recover indirect test users through local calls and Python initializers. A new `chain_hint` in hybrid mode counts file crossings without changing symbol evidence.

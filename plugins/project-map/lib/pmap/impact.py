@@ -140,7 +140,8 @@ def _symbol_changes(actual: ActualMap, root: Path, commit: str, changed: list[st
         try:
             previous = revision_map(root, commit, actual.import_roots)
         except (OSError, ValueError) as exc:
-            error = f"Cannot review previous symbols at {commit[:12]}: {exc}"
+            missing = "removed paths and previous symbols" if removed else "previous symbols"
+            error = f"Cannot review {missing} at {commit[:12]}: {exc}"
         else:
             prior, uncovered = touched(previous, before)
             outside.update(uncovered)
@@ -184,7 +185,10 @@ def _symbol_changes(actual: ActualMap, root: Path, commit: str, changed: list[st
 
 
 def review(actual: ActualMap, root: Path, paths: list[str] | None = None,
-           since: str | None = None, depth: int = 2, symbols: bool = False, hybrid: bool = False) -> dict:
+           since: str | None = None, depth: int = 2, symbols: bool = False, hybrid: bool | None = None) -> dict:
+    """Rank Git changes by default. Keep explicit paths file-based unless a mode is requested."""
+    if hybrid is None:
+        hybrid = paths is None and not symbols
     if paths is not None and since is not None:
         raise ValueError("Choose either explicit references or a Git revision")
     if since is not None and not isinstance(since, str):
@@ -226,7 +230,8 @@ def coverage_warnings(report: dict, limit: int = 30, include_additional: bool = 
     if report.get("next_test_depth"):
         warnings.append(f"Test dependencies exist one step further. Try --depth {report['next_test_depth']}.")
     if report.get("additional_tests") and not include_additional:
-        warnings.append(f"{len(report['additional_tests'])} additional test file(s) in --json (additional_tests).")
+        warnings.append(f"{len(report['additional_tests'])} additional test file(s) in --json (additional_tests). "
+                        "Use --include-additional for both lists.")
     if report.get("outside_symbols"):
         hint = "file fallback" if "test_reasons" in report else "also review in file mode"
         warnings.append(f"Changes outside declarations ({hint}): " + _names(report["outside_symbols"], limit))

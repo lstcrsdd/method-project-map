@@ -57,13 +57,13 @@ The service calls the repository on line 19. The CLI calls the service on line 1
 python3 -m pmap impact --symbols validate_discount --repo examples/toy_project
 ```
 
-The report follows `validate_discount` to `OrderService.create_order` in the same file (line 23), then to `handle_create_order` in the CLI (line 18). Run `pmap impact --symbols` without a name to select declarations from a Git diff. For a wider review, including imports and module-level changes, use the default file mode.
+The report follows `validate_discount` to `OrderService.create_order` in the same file (line 23), then to `handle_create_order` in the CLI (line 18). Run `pmap impact --symbols` without a name to select declarations from a Git diff. For a wider review, including imports and module-level changes, use `pmap impact --files`.
 
 In your own repository, run `pmap impact` to review staged, unstaged and untracked changes against HEAD. Use `pmap impact --since main --depth 3 --json` for all results against a local revision, or pass specific files without Git. Paths are relative to the project root. With the checkout above you can also run `python3 -m pmap impact pmap/loader.py` to see candidate tests in this project.
 
-**Which tests should I run first?** Use `pmap impact --hybrid --tests-only` for a shortlist. Add `--include-additional` to print the reserve next, or use `--hybrid --json` to see why each path ranked where it did. On [38 new historical changes](bench/reports/impact-validation.md), the shortlist covered 28 of 30 files with reproduced failures in 410 suggestions, down from 471 at the same coverage. File mode found all 30 in 745 suggestions and remains the default. Run the full suite before merging.
+**Which tests should I run first?** For Git changes, `pmap impact --tests-only` now prints the hybrid shortlist. Add `--include-additional` to print the reserve next. On [48 historical changes across four Python projects](bench/reports/impact-dispatch.md), hybrid selected 333 paths against 561 in file mode. Both reached all 37 files with reproduced failures.
 
-For a short list of tests to run first, try `pmap impact --tests-only --limit 3`. The report puts changed tests first, then files closest to the change. It follows resolved calls, imports and inheritance, skipping type-only imports. Dynamic calls can be missed. [See how the ranking was checked on this repository](bench/reports/impact-history.md).
+**Upgrading from 0.13 or earlier?** Use `pmap impact --files --tests-only` in scripts that expect the old list. Explicit file paths still use file mode. In Git reviews, `--json` separates `test_candidates` and `additional_tests` and shows the reason for each path in `test_reasons`. Static analysis can miss dynamic calls. Run the full suite before merging.
 
 When Git shows a source file was removed or moved, the report also lists its former dependents. The commit ID beside them tells you which version the line numbers belong to. This works without switching branches or saving a map first.
 
