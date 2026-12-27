@@ -425,6 +425,65 @@ class TestHybrid(unittest.TestCase):
             with patch.object(edge, field, value):
                 self.assertEqual(review(actual, self.root)["test_candidates"], [])
 
+    @needs("typescript")
+    def test_bound_method_import_is_a_hint_only_for_calls(self):
+        self.put("api.ts", "export class Api { work() {} }")
+        self.put("index.ts", 'import {Api} from "./api"; const api = new Api(); '
+                 'export const work = api.work.bind(api);')
+        self.put("direct.test.ts", 'import {Api} from "./api"; new Api();')
+        self.put("use.test.ts", 'import {work as run} from "./index"; run();')
+        self.put("idle.test.ts", 'import {work} from "./index";')
+        actual = self.scan()
+        data = review(actual, self.root, ["Api.work"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"use.test.ts": "usage_hint", "idle.test.ts": "additional",
+                                               "direct.test.ts": "nearest_file"})
+        self.assertNotIn("use.test.ts", review(actual, self.root, ["Api.work"], hybrid=True,
+                                                depth=1)["test_reasons"])
+        self.assertFalse(any(e.target_symbol == "run" and e.confidence == "resolved" for e in actual.edges))
+        self.put("index.ts", 'import {Api} from "./api"; const api = new Api(); export const work = api.work;')
+        self.assertEqual(review(self.scan(), self.root, ["Api.work"], hybrid=True)
+                         ["test_reasons"]["use.test.ts"], "additional")
+
+    @needs("typescript")
+    def test_indirect_barrels_require_evidence_for_every_binding_and_route(self):
+        self.put("state.ts", "export const active = true;")
+        self.put("private.ts", 'export * from "./state";')
+        self.put("other.ts", "export function read() {}")
+        self.put("index.ts", 'export * from "./private"; export * from "./other";')
+        self.put("direct.test.ts", 'import "./state";')
+        call = 'import {read as load} from "./index"; load();'
+        self.put("other.test.ts", call)
+        self.put("mixed.test.ts", 'import {active, read} from "./index"; read();')
+        self.put("namespace.test.ts", 'import * as ns from "./index"; ns.read();')
+        self.put("second.test.ts", call + ' import "./index";')
+        self.put("unused.test.ts", 'import {read} from "./index";')
+        self.baseline()
+        self.put("state.ts", "export const active = false;")
+        actual = self.scan()
+        data = review(actual, self.root)
+        self.assertEqual(data["additional_tests"], ["other.test.ts"])
+        for name in ("mixed", "namespace", "second", "unused"):
+            self.assertEqual(data["test_reasons"][name + ".test.ts"], "reexport_hint")
+        # A map without binding metadata cannot support this narrowing.
+        for edge in actual.edges:
+            edge.import_bindings = None
+        self.assertIn("other.test.ts", review(actual, self.root)["test_candidates"])
+
+    @needs("typescript")
+    def test_long_dependency_inside_a_barrel_cannot_justify_demotion(self):
+        self.put("state.ts", "export const active = true;")
+        self.put("private.ts", 'export * from "./state";')
+        self.put("one.ts", 'import "./state";')
+        self.put("two.ts", 'import "./one";')
+        self.put("other.ts", 'import "./two"; export function read() {}')
+        self.put("index.ts", 'export * from "./private"; export * from "./other";')
+        self.put("direct.test.ts", 'import "./state";')
+        self.put("other.test.ts", 'import {read} from "./index"; read();')
+        self.baseline()
+        self.put("state.ts", "export const active = false;")
+        data = review(self.scan(), self.root)
+        self.assertEqual(data["test_reasons"]["other.test.ts"], "reexport_hint")
+
     def baseline(self):
         if not shutil.which("git"):
             self.skipTest("git required")

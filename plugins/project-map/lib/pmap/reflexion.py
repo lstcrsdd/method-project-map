@@ -287,7 +287,7 @@ def check_reflexion(design: DesignMap, actual: ActualMap, include_type_only: boo
             "the report covers statically proven dependencies only"
         )
     if type_only_edges:
-        warnings.append(f"{type_only_edges} type-checking-only import(s) skipped (use --include-type-only to count them)")
+        warnings.append(f"{type_only_edges} type-checking-only edge(s) skipped (use --include-type-only to count them)")
 
     return ReflexionReport(
         project_name=design.project_name,
