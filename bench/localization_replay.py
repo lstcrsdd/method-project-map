@@ -51,7 +51,10 @@ def _declarations(clones, case, changes):
     repo = clones / case["project"].split("/")[-1]
     parent = revision_map(repo, case["fix"] + "^1")
     mapped = {n.location.path for n in parent.nodes if n.location and not n.external}
-    if set(changes) - mapped or any(error.path in changes for error in parent.errors):
+    # Python stubs are outside the scanner's scope. Keep their files and
+    # hunks in the denominator even though they have no mapped declarations.
+    missing = {path for path in changes if path not in mapped and not path.endswith(".pyi")}
+    if missing or any(error.path in changes for error in parent.errors):
         raise ValueError(f"Incomplete parent scan for {case['task']}. Check installed grammars.")
 
     targets = {}

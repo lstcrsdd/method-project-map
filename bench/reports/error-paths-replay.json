@@ -1,0 +1,615 @@
+{
+  "totals": {
+    "files": 15,
+    "hunks": 55,
+    "declarations": 24,
+    "tasks": 12,
+    "tasks_with_declarations": 11,
+    "localized": {
+      "lines_shown": 580,
+      "files_seen": 9,
+      "tasks_with_any_file": 9,
+      "tasks_with_all_files": 8,
+      "hunks_hit": 4,
+      "tasks_with_any_hunk": 2,
+      "tasks_with_all_hunks": 2,
+      "declarations_hit": 5,
+      "tasks_with_any_declaration": 4,
+      "tasks_with_all_declarations": 3
+    },
+    "traced": {
+      "lines_shown": 584,
+      "files_seen": 10,
+      "tasks_with_any_file": 9,
+      "tasks_with_all_files": 8,
+      "hunks_hit": 4,
+      "tasks_with_any_hunk": 2,
+      "tasks_with_all_hunks": 2,
+      "declarations_hit": 5,
+      "tasks_with_any_declaration": 4,
+      "tasks_with_all_declarations": 3
+    }
+  },
+  "by_task": {
+    "masked-pager-error": {
+      "files": 1,
+      "hunks": 1,
+      "declarations": 1,
+      "targets": {
+        "files": [
+          "src/click/_termui_impl.py"
+        ],
+        "hunks": [
+          "src/click/_termui_impl.py:640-641"
+        ],
+        "declarations": [
+          "src/click/_termui_impl.py:587-641"
+        ]
+      },
+      "localized": {
+        "files_seen": 1,
+        "lines_shown": 0,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/click/_termui_impl.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      },
+      "traced": {
+        "files_seen": 1,
+        "lines_shown": 0,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/click/_termui_impl.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      }
+    },
+    "required-constant-field": {
+      "files": 1,
+      "hunks": 2,
+      "declarations": 2,
+      "targets": {
+        "files": [
+          "src/marshmallow/fields.py"
+        ],
+        "hunks": [
+          "src/marshmallow/fields.py:2077-2078",
+          "src/marshmallow/fields.py:2080-2081"
+        ],
+        "declarations": [
+          "src/marshmallow/fields.py:2066-2086",
+          "src/marshmallow/fields.py:2076-2080"
+        ]
+      },
+      "localized": {
+        "files_seen": 1,
+        "lines_shown": 51,
+        "hunks_hit": 2,
+        "declarations_hit": 2,
+        "locations": {
+          "files": [
+            "src/marshmallow/fields.py"
+          ],
+          "hunks": [
+            "src/marshmallow/fields.py:2077-2078",
+            "src/marshmallow/fields.py:2080-2081"
+          ],
+          "declarations": [
+            "src/marshmallow/fields.py:2066-2086",
+            "src/marshmallow/fields.py:2076-2080"
+          ]
+        }
+      },
+      "traced": {
+        "files_seen": 1,
+        "lines_shown": 56,
+        "hunks_hit": 2,
+        "declarations_hit": 2,
+        "locations": {
+          "files": [
+            "src/marshmallow/fields.py"
+          ],
+          "hunks": [
+            "src/marshmallow/fields.py:2077-2078",
+            "src/marshmallow/fields.py:2080-2081"
+          ],
+          "declarations": [
+            "src/marshmallow/fields.py:2066-2086",
+            "src/marshmallow/fields.py:2076-2080"
+          ]
+        }
+      }
+    },
+    "translation-errors": {
+      "files": 1,
+      "hunks": 4,
+      "declarations": 1,
+      "targets": {
+        "files": [
+          "src/jinja2/ext.py"
+        ],
+        "hunks": [
+          "src/jinja2/ext.py:498-498",
+          "src/jinja2/ext.py:500-500",
+          "src/jinja2/ext.py:505-506",
+          "src/jinja2/ext.py:507-507"
+        ],
+        "declarations": [
+          "src/jinja2/ext.py:479-514"
+        ]
+      },
+      "localized": {
+        "files_seen": 0,
+        "lines_shown": 60,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [],
+          "hunks": [],
+          "declarations": []
+        }
+      },
+      "traced": {
+        "files_seen": 0,
+        "lines_shown": 60,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [],
+          "hunks": [],
+          "declarations": []
+        }
+      }
+    },
+    "group-error-loss": {
+      "files": 1,
+      "hunks": 2,
+      "declarations": 1,
+      "targets": {
+        "files": [
+          "src/packaging/dependency_groups.py"
+        ],
+        "hunks": [
+          "src/packaging/dependency_groups.py:7-7",
+          "src/packaging/dependency_groups.py:244-246"
+        ],
+        "declarations": [
+          "src/packaging/dependency_groups.py:214-273"
+        ]
+      },
+      "localized": {
+        "files_seen": 1,
+        "lines_shown": 21,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/packaging/dependency_groups.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      },
+      "traced": {
+        "files_seen": 1,
+        "lines_shown": 21,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/packaging/dependency_groups.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      }
+    },
+    "missing-renderer": {
+      "files": 1,
+      "hunks": 4,
+      "declarations": 0,
+      "targets": {
+        "files": [
+          "src/structlog/dev.py"
+        ],
+        "hunks": [
+          "src/structlog/dev.py:415-417",
+          "src/structlog/dev.py:419-419",
+          "src/structlog/dev.py:421-422",
+          "src/structlog/dev.py:424-425"
+        ],
+        "declarations": []
+      },
+      "localized": {
+        "files_seen": 1,
+        "lines_shown": 69,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/structlog/dev.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      },
+      "traced": {
+        "files_seen": 1,
+        "lines_shown": 69,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/structlog/dev.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      }
+    },
+    "scientific-overflow": {
+      "files": 1,
+      "hunks": 1,
+      "declarations": 1,
+      "targets": {
+        "files": [
+          "src/jinja2/filters.py"
+        ],
+        "hunks": [
+          "src/jinja2/filters.py:1002-1002"
+        ],
+        "declarations": [
+          "src/jinja2/filters.py:984-1003"
+        ]
+      },
+      "localized": {
+        "files_seen": 1,
+        "lines_shown": 13,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/jinja2/filters.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      },
+      "traced": {
+        "files_seen": 1,
+        "lines_shown": 13,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/jinja2/filters.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      }
+    },
+    "lost-abort-cause": {
+      "files": 1,
+      "hunks": 2,
+      "declarations": 1,
+      "targets": {
+        "files": [
+          "src/click/core.py"
+        ],
+        "hunks": [
+          "src/click/core.py:1089-1089",
+          "src/click/core.py:1091-1091"
+        ],
+        "declarations": [
+          "src/click/core.py:1010-1121"
+        ]
+      },
+      "localized": {
+        "files_seen": 0,
+        "lines_shown": 59,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [],
+          "hunks": [],
+          "declarations": []
+        }
+      },
+      "traced": {
+        "files_seen": 0,
+        "lines_shown": 59,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [],
+          "hunks": [],
+          "declarations": []
+        }
+      }
+    },
+    "illegal-field-name": {
+      "files": 4,
+      "hunks": 14,
+      "declarations": 3,
+      "targets": {
+        "files": [
+          "src/attr/_make.py",
+          "src/attr/_next_gen.py",
+          "src/attr/exceptions.py",
+          "src/attr/exceptions.pyi"
+        ],
+        "hunks": [
+          "src/attr/_make.py:16-17",
+          "src/attr/_make.py:32-33",
+          "src/attr/_make.py:386-387",
+          "src/attr/_make.py:474-482",
+          "src/attr/_make.py:483-484",
+          "src/attr/_make.py:485-486",
+          "src/attr/_make.py:500-506",
+          "src/attr/_make.py:3293-3295",
+          "src/attr/_make.py:3314-3315",
+          "src/attr/_make.py:3318-3319",
+          "src/attr/_next_gen.py:556-557",
+          "src/attr/_next_gen.py:571-572",
+          "src/attr/exceptions.py:54-55",
+          "src/attr/exceptions.pyi:9-10"
+        ],
+        "declarations": [
+          "src/attr/_make.py:387-512",
+          "src/attr/_make.py:3279-3373",
+          "src/attr/_next_gen.py:402-588"
+        ]
+      },
+      "localized": {
+        "files_seen": 1,
+        "lines_shown": 67,
+        "hunks_hit": 0,
+        "declarations_hit": 1,
+        "locations": {
+          "files": [
+            "src/attr/_next_gen.py"
+          ],
+          "hunks": [],
+          "declarations": [
+            "src/attr/_next_gen.py:402-588"
+          ]
+        }
+      },
+      "traced": {
+        "files_seen": 2,
+        "lines_shown": 76,
+        "hunks_hit": 0,
+        "declarations_hit": 1,
+        "locations": {
+          "files": [
+            "src/attr/_make.py",
+            "src/attr/_next_gen.py"
+          ],
+          "hunks": [],
+          "declarations": [
+            "src/attr/_next_gen.py:402-588"
+          ]
+        }
+      }
+    },
+    "required-block-body": {
+      "files": 1,
+      "hunks": 1,
+      "declarations": 1,
+      "targets": {
+        "files": [
+          "src/jinja2/parser.py"
+        ],
+        "hunks": [
+          "src/jinja2/parser.py:314-319"
+        ],
+        "declarations": [
+          "src/jinja2/parser.py:294-322"
+        ]
+      },
+      "localized": {
+        "files_seen": 0,
+        "lines_shown": 60,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [],
+          "hunks": [],
+          "declarations": []
+        }
+      },
+      "traced": {
+        "files_seen": 0,
+        "lines_shown": 60,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [],
+          "hunks": [],
+          "declarations": []
+        }
+      }
+    },
+    "literal-placeholder": {
+      "files": 1,
+      "hunks": 20,
+      "declarations": 11,
+      "targets": {
+        "files": [
+          "src/packaging/metadata.py"
+        ],
+        "hunks": [
+          "src/packaging/metadata.py:596-598",
+          "src/packaging/metadata.py:610-610",
+          "src/packaging/metadata.py:616-616",
+          "src/packaging/metadata.py:623-623",
+          "src/packaging/metadata.py:628-628",
+          "src/packaging/metadata.py:634-634",
+          "src/packaging/metadata.py:651-651",
+          "src/packaging/metadata.py:657-657",
+          "src/packaging/metadata.py:664-665",
+          "src/packaging/metadata.py:692-692",
+          "src/packaging/metadata.py:702-702",
+          "src/packaging/metadata.py:715-715",
+          "src/packaging/metadata.py:725-725",
+          "src/packaging/metadata.py:733-733",
+          "src/packaging/metadata.py:738-738",
+          "src/packaging/metadata.py:745-745",
+          "src/packaging/metadata.py:749-749",
+          "src/packaging/metadata.py:761-761",
+          "src/packaging/metadata.py:766-766",
+          "src/packaging/metadata.py:771-771"
+        ],
+        "declarations": [
+          "src/packaging/metadata.py:593-600",
+          "src/packaging/metadata.py:608-619",
+          "src/packaging/metadata.py:621-629",
+          "src/packaging/metadata.py:631-635",
+          "src/packaging/metadata.py:637-667",
+          "src/packaging/metadata.py:682-695",
+          "src/packaging/metadata.py:697-703",
+          "src/packaging/metadata.py:705-718",
+          "src/packaging/metadata.py:720-726",
+          "src/packaging/metadata.py:728-752",
+          "src/packaging/metadata.py:754-774"
+        ]
+      },
+      "localized": {
+        "files_seen": 1,
+        "lines_shown": 51,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/packaging/metadata.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      },
+      "traced": {
+        "files_seen": 1,
+        "lines_shown": 51,
+        "hunks_hit": 0,
+        "declarations_hit": 0,
+        "locations": {
+          "files": [
+            "src/packaging/metadata.py"
+          ],
+          "hunks": [],
+          "declarations": []
+        }
+      }
+    },
+    "enum-attribute": {
+      "files": 1,
+      "hunks": 2,
+      "declarations": 1,
+      "targets": {
+        "files": [
+          "src/marshmallow/fields.py"
+        ],
+        "hunks": [
+          "src/marshmallow/fields.py:1950-1951",
+          "src/marshmallow/fields.py:1952-1953"
+        ],
+        "declarations": [
+          "src/marshmallow/fields.py:1940-1952"
+        ]
+      },
+      "localized": {
+        "files_seen": 1,
+        "lines_shown": 64,
+        "hunks_hit": 0,
+        "declarations_hit": 1,
+        "locations": {
+          "files": [
+            "src/marshmallow/fields.py"
+          ],
+          "hunks": [],
+          "declarations": [
+            "src/marshmallow/fields.py:1940-1952"
+          ]
+        }
+      },
+      "traced": {
+        "files_seen": 1,
+        "lines_shown": 64,
+        "hunks_hit": 0,
+        "declarations_hit": 1,
+        "locations": {
+          "files": [
+            "src/marshmallow/fields.py"
+          ],
+          "hunks": [],
+          "declarations": [
+            "src/marshmallow/fields.py:1940-1952"
+          ]
+        }
+      }
+    },
+    "loader-path-message": {
+      "files": 1,
+      "hunks": 2,
+      "declarations": 1,
+      "targets": {
+        "files": [
+          "src/jinja2/loaders.py"
+        ],
+        "hunks": [
+          "src/jinja2/loaders.py:206-207",
+          "src/jinja2/loaders.py:208-209"
+        ],
+        "declarations": [
+          "src/jinja2/loaders.py:194-224"
+        ]
+      },
+      "localized": {
+        "files_seen": 1,
+        "lines_shown": 65,
+        "hunks_hit": 2,
+        "declarations_hit": 1,
+        "locations": {
+          "files": [
+            "src/jinja2/loaders.py"
+          ],
+          "hunks": [
+            "src/jinja2/loaders.py:206-207",
+            "src/jinja2/loaders.py:208-209"
+          ],
+          "declarations": [
+            "src/jinja2/loaders.py:194-224"
+          ]
+        }
+      },
+      "traced": {
+        "files_seen": 1,
+        "lines_shown": 55,
+        "hunks_hit": 2,
+        "declarations_hit": 1,
+        "locations": {
+          "files": [
+            "src/jinja2/loaders.py"
+          ],
+          "hunks": [
+            "src/jinja2/loaders.py:206-207",
+            "src/jinja2/loaders.py:208-209"
+          ],
+          "declarations": [
+            "src/jinja2/loaders.py:194-224"
+          ]
+        }
+      }
+    }
+  }
+}

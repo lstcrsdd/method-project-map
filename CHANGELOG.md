@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0
+
+- Follow up to three resolved calls to a possible Python `raise` or JavaScript/TypeScript `throw` in direct context. Show the branch, call sites and named reference within the same budget. An exception class in a report can point back to its use.
+- [Compare the workflows](bench/reports/error-paths.md) on 12 fresh Python tasks. Check runtime error locations separately from changed lines, test outcomes and uncached input per verified fix.
+
 ## 0.23.0
 
 - Focus direct context on an implementation using class and module names, named arguments and resolved calls from short wrappers. Identify the owning class in method headings and mark the matching line in long definitions. A described subclass can include its local base. Long excerpts can share the existing budget.

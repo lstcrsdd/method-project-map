@@ -78,6 +78,12 @@ class TestLocalizationReplay(unittest.TestCase):
         self.assertEqual(totals["declarations"], 0)
         self.assertEqual(totals["localized"]["tasks_with_all_declarations"], 0)
 
+    def test_unmapped_type_stub_still_counts_as_missed_file_and_hunk(self):
+        self.changes["stubs.pyi"] = [range(1, 2)]
+        totals = self.report()["totals"]
+        self.assertEqual((totals["files"], totals["hunks"], totals["declarations"]), (3, 4, 1))
+        self.assertEqual(totals["alternatives"]["tasks_with_all_files"], 0)
+
     def test_insertion_on_boundary_requires_both_neighbors_to_fit(self):
         self.changes.clear()
         # A change between the method's final line and the next blank line
