@@ -141,6 +141,84 @@ def _words(name: str) -> tuple[str, ...]:
     return tuple(re.findall(r"[^_\W]+", spaced.casefold()))
 
 
+def _class_targets(nodes: dict, methods: dict, called: set[str], imports: dict) -> dict:
+    """Map class and typed factory calls to possible owners and extra file crossings."""
+    # Some decorators take a class as a parameter and construct it dynamically.
+    # Require the factory name, parameter type and exact import to agree.
+    targets = defaultdict(set)
+    owners = defaultdict(set)
+    for key in methods:
+        cls = nodes[key]
+        targets[key].add((key, 0))
+        owners[cls.name].add(key)
+    for key in called:
+        factory = nodes[key]
+        if factory.kind != "function" or not factory.signature:
+            continue
+        path = factory.location.path
+        for name in re.findall(r":\s*(?:typing\.)?[Tt]ype\[(\w+)\]", factory.signature):
+            if _words(factory.name) != _words(name):
+                continue
+            for owner in owners.get(name, ()):
+                cls = nodes[owner]
+                source = cls.location.path
+                if path == source or (source, cls.qualified_name) in imports[path]:
+                    targets[key].add((owner, int(path != source)))
+
+    return targets
+
+
+def _usage_hints(actual: ActualMap, selected: set[str], tests: set[str], depth: int) -> set[str]:
+    """Look for tests of a class whose method calls a changed declaration.
+
+    Construction alone does not establish a method call. Require a matching
+    test class or at least two distinctive words from the calling method.
+    """
+    nodes = {n.id: n for n in actual.nodes if not n.external and n.location and n.location.path.endswith(".py")}
+    if not selected.intersection(nodes) or not any(p.endswith(".py") for p in tests):
+        return set()
+    methods = defaultdict(set)
+    imports = defaultdict(set)
+    test_calls = set()
+    for edge in dependency_edges(actual):
+        src, dst = nodes.get(edge.from_id), nodes.get(edge.to_id)
+        if not src or not dst:
+            continue
+        if edge.kind == "imports" and edge.target_symbol:
+            imports[src.location.path].add((dst.location.path, edge.target_symbol))
+        if edge.kind != "calls":
+            continue
+        if src.location.path in tests:
+            if src.kind in ("function", "method") and src.name.startswith("test"):
+                test_calls.add((src.id, dst.id))
+        elif (dst.id in selected and src.kind == "method" and src.parent_id in nodes
+              and nodes[src.parent_id].kind == "class"):
+            methods[src.parent_id].add((_words(src.name), int(src.location.path != dst.location.path)))
+    if not methods or not test_calls:
+        return set()
+
+    targets = _class_targets(nodes, methods, {target for _, target in test_calls}, imports)
+    matches = set()
+    for test_id, target in test_calls:
+        if target not in targets:
+            continue
+        test = nodes[test_id]
+        suite = nodes.get(test.parent_id)
+        path = test.location.path
+        if path in matches:
+            continue
+        words = {w for w in _words(test.name) if len(w) >= 4 and w != "test"}
+        for owner, via in targets[target]:
+            named = (suite and suite.kind == "class"
+                     and _words(suite.name) == ("test", *_words(nodes[owner].name)))
+            steps = via + int(path != nodes[target].location.path)
+            for method_words, cost in methods[owner]:
+                if steps + cost <= depth and (named or len(words.intersection(method_words)) >= 2):
+                    matches.add(path)
+                    break
+    return matches
+
+
 def _matching_names(actual: ActualMap, selected: set[str], tests: set[str]) -> set[str]:
     """Promote existing candidates only. A matching name is never a new edge."""
     names = set()
@@ -192,6 +270,7 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
     elif allowed:
         allowed -= _python_support(actual, allowed)
         reasons.update(dict.fromkeys(_matching_names(actual, selected, allowed), "name_hint"))
+        reasons.update(dict.fromkeys(_usage_hints(actual, selected, allowed, broad["depth"]), "usage_hint"))
         reasons.update(_fallback(actual, selected, outside, allowed, broad["depth"]))
     reasons.update(dict.fromkeys(allowed.intersection(focused["test_candidates"]), "symbol"))
     reasons.update(dict.fromkeys(edited, "edited"))
@@ -202,12 +281,12 @@ def apply_selection(report: dict, focused: dict, reasons: dict[str, str],
                     previous: dict[str, str] | None = None) -> None:
     """Rank current and historical paths once. Always preserve the full candidate union."""
     priority = ("edited", "symbol", "chain_hint", "nearest_file", "call_path",
-                "name_hint", "file_fallback", "additional")
+                "usage_hint", "name_hint", "file_fallback", "additional")
     for path, reason in (previous or {}).items():
         if path not in reasons or priority.index(reason) < priority.index(reasons[path]):
             reasons[path] = reason
     # A name alone should never suppress the wider fallback.
-    if report.get("history_error") or set(reasons.values()) <= {"additional", "edited", "name_hint"}:
+    if report.get("history_error") or set(reasons.values()) <= {"additional", "edited", "name_hint", "usage_hint"}:
         for path in reasons:
             if reasons[path] == "additional":
                 reasons[path] = "file_fallback"

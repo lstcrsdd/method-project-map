@@ -188,6 +188,57 @@ class TestHybrid(unittest.TestCase):
         self.assertEqual(data["test_reasons"], {"test_orders.py": "symbol", "test_other.py": "nearest_file",
                                                "test_config.py": "call_path", "test_gateway.py": "additional"})
 
+    def test_property_owner_requires_construction_and_a_matching_suite(self):
+        self.put("formatting.py", "def describe(obj): return str(obj)\n")
+        self.put("models.py", "from formatting import describe\nclass Record:\n"
+                 "    @property\n    def message(self): return describe(self)\n")
+        self.put("test_direct.py", "from formatting import describe\ndescribe(1)\n")
+        self.put("test_api.py", "from models import Record\nclass TestRecord:\n"
+                 "    def test_empty(self): return Record().message\n")
+        self.put("test_decoy.py", "import models\nclass TestRecord:\n    def test_empty(self): pass\n")
+        self.put("test_other.py", "from models import Record\nclass TestOther:\n"
+                 "    def test_empty(self): Record()\n")
+        actual = self.scan()
+        before = actual.to_dict()
+        data = review(actual, self.root, ["describe"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"test_direct.py": "symbol", "test_api.py": "usage_hint",
+                                               "test_decoy.py": "additional", "test_other.py": "additional"})
+        self.assertEqual(review(actual, self.root, ["describe"], symbols=True)["test_candidates"], ["test_direct.py"])
+        self.assertEqual(actual.to_dict(), before)
+        # Keep a direct import so the candidate remains in range even at depth one.
+        self.put("test_api.py", "import formatting\n" + (self.root / "test_api.py").read_text())
+        shallow = review(self.scan(), self.root, ["describe"], depth=1, hybrid=True)
+        self.assertIn("test_api.py", shallow["additional_tests"])
+        for edge in actual.edges:
+            if edge.kind == "calls" and edge.to_id == "sym:formatting:describe" and "models" in edge.from_id:
+                edge.confidence = "inferred"
+        self.assertIn("test_api.py", review(actual, self.root, ["describe"], hybrid=True)["additional_tests"])
+
+    def test_typed_factory_requires_two_words_and_a_resolved_class_import(self):
+        self.put("model.py", "class Widget:\n    def default(self): return 1\n"
+                 "    def render_preview(self): return self.default()\n")
+        self.put("test_direct.py", "from model import Widget\nWidget.default(Widget())\n")
+        definition = "from model import Widget\ndef widget(cls: type[Widget] | None = None): return cls\n"
+        self.put("factory.py", definition)
+        self.put("test_ui.py", "from factory import widget\nimport model\ndef test_preview_render():\n"
+                 "    @widget()\n    def display(): pass\n")
+        self.put("test_one.py", "from factory import widget\ndef test_render_render(): widget()\n")
+        self.put("test_words.py", "import factory\ndef test_render_preview(): pass\n")
+        actual = self.scan()
+        data = review(actual, self.root, ["Widget.default"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"test_direct.py": "symbol", "test_ui.py": "usage_hint",
+                                               "test_words.py": "additional", "test_one.py": "additional"})
+        actual.edges.reverse()
+        self.assertEqual(review(actual, self.root, ["Widget.default"], hybrid=True), data)
+        shallow = review(actual, self.root, ["Widget.default"], hybrid=True, depth=1)
+        self.assertIn("test_ui.py", shallow["additional_tests"])
+        edge = next(e for e in actual.edges if e.kind == "imports" and e.from_id == "mod:factory")
+        edge.type_only = True
+        self.assertIn("test_ui.py", review(actual, self.root, ["Widget.default"], hybrid=True)["additional_tests"])
+        for alternate in ("object", "type[Other]"):
+            self.put("factory.py", definition.replace("type[Widget]", alternate))
+            self.assertIn("test_ui.py", review(self.scan(), self.root, ["Widget.default"], hybrid=True)["additional_tests"])
+
     def test_test_filenames_match_whole_words_only_inside_linked_candidates(self):
         self.put("helpers.py", "def limitResponseSize(): pass\ndef sibling(): pass\n")
         self.put("test_direct.py", "from helpers import limitResponseSize\nlimitResponseSize()\n")
@@ -310,6 +361,43 @@ class TestHybrid(unittest.TestCase):
         self.assertIn("snapshot unavailable", data["history_error"])
         self.assertEqual(data["test_reasons"]["test_other.py"], "file_fallback")
 
+    def test_git_defaults_and_explicit_file_mode(self):
+        self.baseline()
+        self.put("maths.py", self.maths.replace("+", "*"))
+        actual = self.scan()
+        self.assertEqual(review(actual, self.root), review(actual, self.root, hybrid=True))
+        self.assertEqual(review(actual, self.root, since="HEAD")["additional_tests"], ["test_other.py"])
+        broad = review(actual, self.root, hybrid=False)
+        self.assertNotIn("additional_tests", broad)
+        self.assertCountEqual(broad["test_candidates"], ["test_orders.py", "test_other.py"])
+
+        def output(*args):
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(main(["impact", "--repo", str(self.root), *args]), 0, err.getvalue())
+            return out.getvalue(), err.getvalue()
+
+        self.assertEqual(output("--json"), output("--since", "HEAD", "--hybrid", "--json"))
+        self.assertEqual(json.loads(output("--files", "--json")[0]), broad)
+        self.assertEqual(output("maths.py", "--json"), output("--files", "maths.py", "--json"))
+        text, warning = output("--tests-only")
+        self.assertEqual(text, "test_orders.py\n")
+        self.assertIn("--include-additional", warning)
+        self.assertEqual(output("--tests-only", "--include-additional"), ("test_orders.py\ntest_other.py\n", ""))
+        self.assertEqual(output("--symbols", "--tests-only")[0], text)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(main(["impact", "--files", "--include-additional"]), 2)
+            with self.assertRaises(SystemExit):
+                main(["impact", "--files", "--hybrid"])
+
+        server = PmapServer(str(self.root))
+        self.assertEqual(server.impact({}), server.impact({"hybrid": True}))
+        self.assertIn("Additional tests: test_other.py", server.impact({"include_additional": True}))
+        self.assertIn("Test candidates:", server.impact({"hybrid": False}))
+        self.assertIn("Test candidates:", server.impact({"paths": ["maths.py"]}))
+        self.assertIn("Review symbols:", server.impact({"symbols": True}))
+        with self.assertRaises(ValueError):
+            server.impact({"hybrid": None})
+
     def test_compare_to_failures_in_a_controlled_fixture(self):
         # Four call paths, a dynamic lookup in another module, and a passing sibling.
         for n in (3, 5, 7):
@@ -347,7 +435,7 @@ print(json.dumps(failed))
         self.assertEqual(hybrid["additional_tests"], ["test_other.py"])
         self.assertEqual(hybrid["test_reasons"]["test_tax.py"], "nearest_file")
         self.assertNotIn("test_tax.py", review(actual, self.root, symbols=True)["test_candidates"])
-        self.assertEqual(len(review(actual, self.root)["test_candidates"]), 6)
+        self.assertEqual(len(review(actual, self.root, hybrid=False)["test_candidates"]), 6)
 
     def test_module_only_and_mixed_changes(self):
         self.baseline()

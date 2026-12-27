@@ -64,13 +64,13 @@ TOOLS = [
     {
         "name": "pmap_impact",
         "description": "Review dependent files and test candidates via resolved links. Supply repository-relative "
-                       "paths or compare working-tree changes against Git (default HEAD). Removed files use "
+                       "paths for file mode or compare Git changes with hybrid ranking (default HEAD). Removed files use "
                        "the old revision's links and line numbers.",
         "inputSchema": {"type": "object", "properties": {
             "repo": _REPO, "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
             "limit": {"type": "integer", "minimum": 1, "default": 30},
-            "hybrid": {"type": "boolean", "description": "Rank symbol hits and nearby file tests for Git changes "
-                       "or names/IDs in paths. Use instead of symbols."},
+            "hybrid": {"type": "boolean", "description": "Default for Git changes. Set false for file mode. "
+                       "Set true with paths to rank tests for symbol names or IDs. Incompatible with symbols=true."},
             "include_additional": {"type": "boolean", "description": "With hybrid, show remaining tests too"},
             "symbols": {"type": "boolean", "description": "Trace individual symbols. Pass names or IDs in paths, "
                         "or omit paths to identify changed declarations from Git."},
@@ -154,9 +154,11 @@ class PmapServer:
     def impact(self, args: Dict[str, Any]) -> str:
         from pmap.impact import format_impact, review
 
+        if "hybrid" in args and type(args["hybrid"]) is not bool:
+            raise ValueError("hybrid must be a boolean")
         root = self.repo(args)
         report = review(self.cache.get(root), root, args.get("paths"), args.get("since"), args.get("depth", 2),
-                        args.get("symbols", False), args.get("hybrid", False))
+                        args.get("symbols", False), args.get("hybrid"))
         return format_impact(report, limit=args.get("limit", 30), tests_only=bool(args.get("tests_only")),
                              include_additional=args.get("include_additional", False))
 

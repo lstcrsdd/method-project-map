@@ -54,11 +54,11 @@ Within each level, the most widely used code comes first. A final line says what
 | What changed since the saved scan | `pmap stale .` | `pmap_stale` |
 | Save a fresh map | `pmap scan .` | `pmap_scan` |
 
-In symbol mode each hop is one resolved edge, even within a file. Without explicit names, Git changes select the innermost declarations covering the edited lines. Use the default file mode for module-level changes and a wider set of tests.
+In symbol mode each hop is one resolved edge, even within a file. Without explicit names, Git changes select the innermost declarations covering the edited lines. Git comparisons default to hybrid ranking. Explicit file paths use file mode. To restore the earlier Git behavior, use `--files` or MCP `hybrid: false`.
 
 Hybrid mode accepts the same names or IDs as symbol mode. Use only one of `hybrid` and `symbols`. A hybrid list is a suggested starting point. The CLI's `--hybrid --json` keeps `test_candidates` and `additional_tests` separate and explains both in `test_reasons`. Avoid treating absence from either list as evidence that a test can be skipped.
 
-Add `--include-additional` or MCP `include_additional: true` to show the second tier. A `name_hint` only changes the priority of a test with an existing dependency path. It cannot establish a call. A `chain_hint` follows callers with a depth budget in file crossings. Python construction is a hint, so verify that the class actually runs its initializer. Check the reserve for custom Python discovery and test helpers. If `next_test_depth` is present, repeat with that depth for tests just outside the original range.
+Add `--include-additional` or MCP `include_additional: true` to show the second tier. A `name_hint` only changes the priority of a test with an existing dependency path. It cannot establish a call. A `chain_hint` follows callers with a depth budget in file crossings. Python construction is a hint, so verify that the class actually runs its initializer. A Python `usage_hint` combines class or typed factory use with test names and a method calling the changed declaration. Verify the indirect call at runtime. Check the reserve for custom Python discovery and test helpers. If `next_test_depth` is present, repeat with that depth for tests just outside the original range.
 
 For deleted or moved sources the Git report includes former dependencies. The paths and line numbers in that section refer to the displayed commit. Check the current source before making a change. A coverage warning means the result may be incomplete.
 
