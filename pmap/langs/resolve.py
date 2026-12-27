@@ -86,7 +86,44 @@ class Resolver:
             for call in env.f.calls:
                 env.call(call)
             env.finish()
+        self._symbol_hooks()
         return list(self.nodes.values()), self.edges
+
+    def _symbol_hooks(self) -> None:
+        """Join obj[key] = () => ... and other[key]() only by exported Symbol identity.
+
+        The receivers may differ. Even one possible registration is inferred.
+        """
+        registrations: Dict[Tuple[str, str], Set[str]] = {}
+        dispatch = []
+        for path, facts in self.files.items():
+            if not facts.symbol_hooks or facts.syntax_errors:
+                continue
+            keys = {key: (path, key) for key in facts.symbol_keys}
+            for imp in facts.imports:
+                if not imp.names or imp.type_only or imp.commonjs or imp.reexport:
+                    continue
+                origin = self.js.resolve(path, imp.target, False)
+                if origin is None or self.files[origin].syntax_errors:
+                    continue
+                for name, local in imp.names:
+                    if name in self.files[origin].symbol_keys:
+                        keys[local] = (origin, name)
+            for decl, local, line, op in facts.symbol_hooks:
+                if local not in keys:
+                    continue
+                key = keys[local]
+                if op == "register":
+                    registrations.setdefault(key, set()).add(decl.node_id)
+                else:
+                    dispatch.append((decl.node_id, facts, key, local, line))
+        for caller, facts, key, local, line in dispatch:
+            targets = sorted(registrations.get(key, set()) - {caller})
+            if targets:
+                expr = f"[{local}]"
+                target = targets[0] if len(targets) == 1 else f"ambiguous:{expr}"
+                self.edge(caller, target, "calls", "inferred", facts.rel_path, line, facts, expr,
+                          candidates=targets, source=javascript.SYMBOL_HOOK)
 
     def _declare(self, facts: FileFacts) -> None:
         rel = facts.rel_path

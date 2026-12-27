@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from pmap.langs.javascript import GRAMMAR_BY_EXT, OBJECT_METHOD
+from pmap.langs.javascript import GRAMMAR_BY_EXT, OBJECT_METHOD, SYMBOL_HOOK
 from pmap.models import ActualMap
 from pmap.twins_harvest import is_test_path
 
@@ -30,13 +30,20 @@ def effect_hints(actual: ActualMap, selected: set[str], edited: set[str], depth:
               for n in actual.nodes if n.module_state and n.id in paths and paths[n.id] not in tests}
     calls = defaultdict(set)
     deferred = defaultdict(set)
+    hooks = defaultdict(dict)
     sites = defaultdict(set)
     readers = defaultdict(lambda: defaultdict(set))
     writers = defaultdict(dict)
     for edge in actual.edges:
         src, dst = edge.from_id, edge.to_id
-        if (edge.kind != "calls" or edge.type_only or src not in paths or dst not in paths
-                or paths[dst] in tests or not edge.location):
+        if edge.kind != "calls" or edge.type_only or src not in paths or not edge.location:
+            continue
+        if edge.confidence == "inferred" and edge.source == SYMBOL_HOOK:
+            for target in edge.candidates or ():
+                if target in selected:
+                    hooks[src][target] = edge.target_symbol
+            continue
+        if dst not in paths or paths[dst] in tests:
             continue
         if edge.confidence == "inferred" and edge.source == OBJECT_METHOD and edge.candidates == [dst]:
             deferred[src].add(dst)
@@ -85,6 +92,10 @@ def effect_hints(actual: ActualMap, selected: set[str], edited: set[str], depth:
     # Require both to reach the very same accessor. Only then consider state
     # accessed by the factory's deferred callback. No recursive propagation.
     for (test, line), targets in sites.items():
+        for dispatcher in sorted(targets & hooks.keys()):
+            for changed, key in hooks[dispatcher].items():
+                hints.setdefault(test, dict(reason="callback_hint", changed=changed,
+                                            dispatcher=dispatcher, key=key, line=line))
         for factory in sorted(targets & deferred.keys()):
             for changed in sorted(deferred[factory] & selected):
                 hints.setdefault(test, dict(reason="callback_hint", changed=changed, factory=factory, line=line))

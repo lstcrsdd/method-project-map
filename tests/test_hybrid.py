@@ -489,6 +489,21 @@ class TestHybrid(unittest.TestCase):
         self.assertEqual(data["test_reasons"]["other.test.ts"], "reexport_hint")
 
     @needs("javascript")
+    def test_symbol_callback_reaches_dispatch_test_without_changing_symbol_impact(self):
+        self.put("hooks.js", 'export const reset = Symbol(); export function clean(o){o[reset]()}')
+        self.put("cache.js", 'import {reset} from "./hooks"; export function prepare(o){o[reset] = () => {}}')
+        self.put("clean.test.js", 'import {clean} from "./hooks"; clean({})')
+        self.put("unused.test.js", 'import {clean} from "./hooks";')
+        actual = self.scan()
+        data = review(actual, self.root, ["prepare"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"clean.test.js": "callback_hint"})
+        self.assertEqual(data["effect_evidence"]["clean.test.js"]["key"], "[reset]")
+        self.assertEqual(data["symbol_evidence"]["dependents"], [])
+        self.assertEqual(review(actual, self.root, ["prepare"], hybrid=True, depth=1)["test_candidates"], [])
+        edge = next(e for e in actual.edges if e.source == "tree-sitter-js-symbol-hook")
+        self.assertEqual((edge.confidence, edge.to_id), ("inferred", "sym:cache.js:prepare"))
+
+    @needs("javascript")
     def test_shared_state_is_module_scoped_and_only_a_hybrid_hint(self):
         self.put("state.js", "let value; export function set(x){value=x} export function get(){return value}")
         self.put("other.js", "let value; export function set(x){value=x} export function get(){return value}")

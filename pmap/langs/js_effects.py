@@ -63,6 +63,7 @@ def collect(fn, decl: Decl, src: bytes, facts: FileFacts, names: set[str]) -> No
     shadowed = set()
     access = {}
     deferred = []
+    hooks = []
     stack = [(fn, False)]
     while stack:
         node, in_method = stack.pop()
@@ -88,8 +89,19 @@ def collect(fn, decl: Decl, src: bytes, facts: FileFacts, names: set[str]) -> No
             callee = node.child_by_field_name("function")
             if callee and callee.type == "identifier":
                 deferred.append((text(callee, src), line_of(node)))
+        if kind == "subscript_expression":
+            key = node.child_by_field_name("index")
+            parent = node.parent
+            if key and key.type == "identifier":
+                if parent.type == "call_expression" and parent.child_by_field_name("function") == node:
+                    hooks.append((text(key, src), line_of(node), "invoke"))
+                elif parent.type == "assignment_expression" and parent.child_by_field_name("left") == node:
+                    value = parent.child_by_field_name("right")
+                    if value and value.type in _FUNCTIONS:
+                        hooks.append((text(key, src), line_of(node), "register"))
         stack.extend((child, in_method) for child in reversed(node.named_children))
     decl.module_state = {k: v for k, v in access.items() if k not in shadowed}
+    facts.symbol_hooks.extend((decl, key, line, op) for key, line, op in hooks if key not in shadowed)
     for name, line in deferred:
         if name not in shadowed:
             facts.calls.append(Call(line, decl, [name], deferred=True))

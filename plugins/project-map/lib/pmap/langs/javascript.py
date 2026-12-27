@@ -11,6 +11,7 @@ from pmap.langs.base import (RESULT, UNTRACKED, Call, Decl, FileFacts, Import, b
 
 STAR_EXPORT = "tree-sitter-js-star-export"
 OBJECT_METHOD = "tree-sitter-js-object-method"
+SYMBOL_HOOK = "tree-sitter-js-symbol-hook"
 GRAMMAR_BY_EXT = {".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx",
                   ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript"}
 
@@ -61,6 +62,7 @@ class _Extractor:
             decl.module_state = {k: v for k, v in decl.module_state.items() if k in written}
         if self.type_imports:
             self.facts.calls = [c for c in self.facts.calls if not (c.deferred and c.chain[0] in self.type_imports)]
+            self.facts.symbol_hooks = [h for h in self.facts.symbol_hooks if h[1] not in self.type_imports]
         # calls made at the top level of the file (module initialisation, React renders, scripts)
         for node in root.named_children:
             if node.type not in ("class_declaration", "abstract_class_declaration", "function_declaration",
@@ -268,6 +270,9 @@ class _Extractor:
             if name_node.type != "identifier":
                 self.collect_calls(value, None)
                 continue
+            if (exported and node.children[0].type == "const" and value.type == "call_expression"
+                    and self.t(value.child_by_field_name("function")) == "Symbol"):
+                self.facts.symbol_keys.add(self.t(name_node))
             vtype = _type_of_annotation(self, declarator.child_by_field_name("type")) or _value_type(self, value)
             if vtype and value.type not in _FUNCTION_VALUES:
                 self.facts.var_types[self.t(name_node)] = vtype

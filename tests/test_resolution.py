@@ -153,6 +153,26 @@ class ResolutionTestCase(unittest.TestCase):
 
 @needs("javascript", "typescript")
 class TestModuleEffects(ResolutionTestCase):
+    def test_symbol_hooks_match_identity_and_never_resolve_the_receiver(self):
+        actual = self.scan({
+            "keys.ts": 'export const key = Symbol("clean"); export function run(o){ o[key](); }',
+            "other.ts": 'export const key = Symbol("clean");',
+            "set.ts": """import {key as k} from "./keys";
+import {key as other} from "./other";
+export function attach(o){ o[k] = () => {}; }
+export function second(o){ o[k] = function() {}; }
+export function unrelated(o){ o[other] = () => {}; }
+export function local(o, k){ o[k] = () => {}; }
+export function value(o){ o[k] = 123; }""",
+            "types.ts": 'import type {key} from "./keys"; export function setup(o){ o[key] = () => {}; }',
+        })
+        edges = [e for e in actual.edges if e.source == "tree-sitter-js-symbol-hook"]
+        self.assertEqual(len(edges), 1)
+        edge = edges[0]
+        self.assertEqual((edge.from_id, edge.to_id, edge.confidence, edge.target_symbol),
+                         ("sym:keys.ts:run", "ambiguous:[key]", "inferred", "[key]"))
+        self.assertEqual(edge.candidates, ["sym:set.ts:attach", "sym:set.ts:second"])
+
     def test_module_binding_modes_and_shadowing_survive_round_trip(self):
         actual = self.scan({"store.ts": """
 let value = 0;

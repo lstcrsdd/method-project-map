@@ -122,6 +122,8 @@ class FileFacts:
     local_exports: List[Tuple[str, str]] = field(default_factory=list)  # JS/TS `export { local as exported }`
     default_name: Optional[str] = None  # JS/TS `export default someName`
     syntax_errors: int = 0
+    symbol_keys: set[str] = field(default_factory=set)  # exported JS Symbol constants
+    symbol_hooks: List[Tuple[Decl, str, int, str]] = field(default_factory=list)  # owner, key, line, operation
 
 
 # ------------------------------------------------------------------ helpers
