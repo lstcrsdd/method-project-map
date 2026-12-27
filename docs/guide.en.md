@@ -336,7 +336,9 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 
 ### Does it help?
 
-On a 29,000-line project with hidden tests, Codex fixed 60 of 60 bugs both with and without the map. With the overview in the prompt it read **0.55×** as much code (95% CI 0.49–0.59) and wrote 0.85× as many output tokens; total input tokens were 0.93× (CI 0.83–1.02, not significant). So the overview alone saves reading, not money, and finding the right file was not the hard part: the agent opened it with its second command either way. Agents that were only *told* about the commands almost never used them, in the benchmark and in real sessions. That is why the map now speaks up after edits instead, where a change can stop halfway: in another file, or on the other side of a link between languages. A benchmark of tasks that cross languages is next. Details: [bench/reports](../bench/reports).
+In an [earlier experiment](../bench/reports/round3-codex-2026-10-19.md) on a partly generated Python project, Codex passed the hidden tests and regression suite in all 30 runs per mode. With an overview, commands returned **45% fewer characters**. The first relevant file usually opened on the second command either way. The estimated ratio for uncached input was 1.00 (95% interval 0.80–1.14), so savings remain uncertain.
+
+For a known identifier, a literal search can be more concise. Use the map when you need callers, evidence across files or help checking a change. See the [lookup and test list measurements](../bench/reports/context-cost.md) and [plan for real fixes](../bench/agent-evaluation.md).
 
 ## 7. Sharing a map
 

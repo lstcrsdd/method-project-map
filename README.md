@@ -291,16 +291,17 @@ Agents follow one protocol whatever the transport. Rely on `resolved` links, ver
 
 ### Benchmark
 
-The benchmark was run with Codex on a 29,000-line project, with hidden tests the agent never sees: 6 bug-fix tasks × 2 modes × 5 runs.
+In an [earlier Codex experiment](bench/reports/round3-codex-2026-10-19.md), the agent tackled six injected bugs on a partly generated 29,000-line Python project. Each task ran five times per mode with hidden tests. Input savings were inconclusive.
 
-| | With the map / without |
+| Metric | With the overview / without |
 |---|---|
-| Fixes that pass the hidden tests | 60 of 60 in both modes |
-| Code read by the agent | **0.55×** (95% CI 0.49–0.59) |
+| Verified fixes | 30/30 runs in each mode |
+| Command output in characters | **0.55×** (95% CI 0.49–0.59) |
 | Output tokens | 0.85× |
-| Total input tokens | 0.93× (CI 0.83–1.02, not significant) |
+| Total input tokens | 0.93× (95% CI 0.83–1.02) |
+| Uncached input tokens | 1.00× (95% CI 0.80–1.14) |
 
-Agents that were only *told* about the map almost never used it: in the benchmark and in real sessions alike, they did not call the map's commands. The overview saved reading but cost about as many tokens as it saved, and the fixes were equally good without it. Hence the shorter overview and the note after each edit: the map speaks up when the agent is changing code that other files and languages depend on. Measuring that on tasks that cross languages is the next benchmark. Reports: [bench/reports](bench/reports).
+[Measurements for version 0.17.0](bench/reports/context-cost.md) show a median saving of five tokens per priority list over 35 changes. For one known function, literal search returned less text than a caller lookup. The [next experiment](bench/agent-evaluation.md) measures uncached input per verified fix, including failed attempts. Follow the [CLI, MCP, plugin and skill roadmap](https://github.com/lstcrsdd/method-project-map/issues/12).
 
 ## With mDm
 
