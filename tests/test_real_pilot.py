@@ -60,6 +60,18 @@ class TestRealPilot(unittest.TestCase):
                 "  - def atom() [L13-95]\n## computed/ (1 module)\n- index.js [computed] (17 lines)")
         self.assertEqual(list(pilot_text.listed_files(text)), ["atom/index.js", "computed/index.js"])
 
+    def test_text_audit_checks_the_adaptive_answer_after_routing(self):
+        case = dict(task="sum", prompt="Fix the sum", group="symptom")
+        overview = "## lib/ (1 module)\n- tax.py [total]"
+        for answer, visible in ((overview, True), ("lib/tax.py:3-6  sym:lib.tax:total  [name]", True),
+                                ("lib/tax.pyx:3-6  sym:lib.tax:total  [name]", False)):
+            with patch.object(pilot_text, "prepare"), \
+                    patch.object(pilot_text, "upstream_paths", return_value={"lib/tax.py"}), \
+                    patch.object(subprocess, "check_output", side_effect=[overview] * 3 + [answer]) as ask:
+                row = pilot_text.measure(case, None, "pmap", len, adaptive=True)
+            self.assertEqual(ask.call_args.args[0], ["pmap", "context", ".", "--task", case["prompt"]])
+            self.assertEqual(row["adaptive"], {"tokens": len(answer), "visible": visible})
+
     def test_repeat_identity_ignores_timing_and_error_messages(self):
         self.assertEqual(real_fixes.failure_ids(
             "✖ failing tests:\n✖ resets cache (0.25ms)\nℹ tests 3"), ["resets cache"])

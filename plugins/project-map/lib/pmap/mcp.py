@@ -32,11 +32,12 @@ _REPO = {"type": "string", "description": "Repository root (default: the project
 TOOLS = [
     {
         "name": "pmap_overview",
-        "description": "Compact map of the repository: packages, modules (with docstrings and main names), then "
-                       "signatures, within a character budget. Call this first.",
+        "description": "Compact repository overview. Pass a task to focus on relevant symbols and files. "
+                       "Call this first.",
         "inputSchema": {"type": "object", "properties": {
             "repo": _REPO,
-            "max_chars": {"type": "integer", "description": "Budget in characters (default 8000)"},
+            "task": {"type": "string", "pattern": r"\S", "description": "Task description, symbol or file path"},
+            "max_chars": {"type": "integer", "description": "Character budget (default 8000, or 2000 with task)"},
         }},
     },
     {
@@ -127,6 +128,17 @@ class PmapServer:
 
     def overview(self, args: Dict[str, Any]) -> str:
         root = self.repo(args)
+        if "task" in args:
+            task = args["task"]
+            budget = args.get("max_chars", 2000)
+            if not isinstance(task, str) or not task.strip():
+                raise ValueError("task must be a non-empty string")
+            if type(budget) is not int or budget < 1:
+                raise ValueError("max_chars must be a positive integer with task")
+            from pmap.adaptive import format_task_context
+
+            actual, design = self.cache.get_with_design(root)
+            return format_task_context(actual, task, max_chars=budget, design=design)
         actual, design = self.cache.get_with_design(root)
         return format_agent_context(actual, design=design, max_chars=int(args.get("max_chars") or 8000))
 

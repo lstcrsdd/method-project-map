@@ -36,9 +36,13 @@ def usage(events, paths=(), *, command_starts=None, setup_seconds=0):
                      if c["command"].split()[-1:] == ["./check"] and len(c["command"].split()) <= 3)
     git_help = sum((c.get("aggregated_output") or "").count("usage: git diff --no-index")
                    for c in commands)
-    first = next((i for i, c in enumerate(commands, 1)
-                  if any(path in c["command"] for path in paths)), None)
-    arrival = (command_starts or {}).get(commands[first - 1].get("id")) if first else None
+    # Keep the original completion-order index. Overlapping commands can
+    # finish out of order, so measure elapsed time from the earliest start.
+    matches = [(i, c.get("id")) for i, c in enumerate(commands, 1)
+               if any(path in c["command"] for path in paths)]
+    first = matches[0][0] if matches else None
+    starts = command_starts or {}
+    arrival = min((starts[key] for _, key in matches if key in starts), default=None)
     return dict(input_total=total("input_tokens"), cached=total("cached_input_tokens"),
                 output=total("output_tokens"), tools=len(commands),
                 first_path_command=first,
@@ -87,6 +91,8 @@ def main():
     rows = []
     for repeat in range(1, 4):
         for case in TASKS:
+            if (args.run / f"{case['task']}-{repeat}-adaptive").is_dir() != args.adaptive:
+                parser.error("Use the same --adaptive setting for stage and grade")
             for mode in modes(args.adaptive):
                 slot = args.run / f"{case['task']}-{repeat}-{mode}"
                 if not (slot / "time.json").exists():

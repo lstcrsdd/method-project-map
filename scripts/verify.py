@@ -34,6 +34,7 @@ def verify(langs: bool) -> None:
             run(python, "-c", "from pmap import langs; assert all(map(langs.available, langs.LANGUAGES))")
         toy = ROOT / "examples/toy_project"
         run(cli, "--version")
+        run(cli, "context", toy, "--task", "validate_discount")
         run(cli, "impact", "app/db/repository.py", "--repo", toy)
         run(cli, "impact", "--symbols", "validate_discount", "--repo", toy)
         run(cli, "impact", "--hybrid", "validate_discount", "--include-additional", "--repo", toy)

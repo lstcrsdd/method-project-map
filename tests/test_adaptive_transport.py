@@ -51,6 +51,18 @@ class TestAdaptiveTransport(unittest.TestCase):
             self.assertLessEqual(len(text), limit)
             self.assertEqual(self.mcp(task=task, max_chars=limit), (False, text))
 
+    def test_cli_stdin_accepts_diffs_without_interpolating_the_patch(self):
+        location = self.cli("--task", "validate_discount")[1].split(":", 1)[0]
+        diff = f"--- a/{location}\n+++ b/{location}\n@@ -1 +1 @@\n+unrelated()\n"
+        with patch("sys.stdin", io.StringIO(diff)):
+            status, text, _ = self.cli("--task", "-")
+        self.assertEqual(status, 0)
+        self.assertIn("[path]", text)
+        self.assertNotIn("unrelated", text)
+        self.assertEqual(self.mcp(task=diff), (False, text))
+        with patch("sys.stdin", io.StringIO("")):
+            self.assertEqual(self.cli("--task", "-")[0], 2)
+
     def test_design_and_task_default_reach_formatter(self):
         with patch("pmap.adaptive.format_task_context", return_value="result") as render:
             self.assertEqual(self.cli("--task", "Help with checkout", "--design", str(TOY.parent / "design.yaml"))[:2],

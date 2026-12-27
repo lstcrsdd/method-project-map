@@ -121,8 +121,9 @@ def cmd_stale(args: argparse.Namespace) -> int:
 
 
 def cmd_context(args: argparse.Namespace) -> int:
-    if args.task is not None:
-        if not args.task.strip():
+    task = sys.stdin.read() if args.task == "-" else args.task
+    if task is not None:
+        if not task.strip():
             print("pmap context: --task needs a non-empty description", file=sys.stderr)
             return 2
         if args.max_chars is not None and args.max_chars < 1:
@@ -131,13 +132,13 @@ def cmd_context(args: argparse.Namespace) -> int:
     repo_root = Path(args.repo).resolve()
     design = _auto_find_design(repo_root, args.design)
     actual = _load_or_scan_actual(repo_root)
-    if args.task is None:
+    if task is None:
         budget = 4000 if args.max_chars is None else args.max_chars
         text = format_agent_context(actual=actual, design=design, max_chars=budget)
     else:
         from pmap.adaptive import format_task_context
 
-        text = format_task_context(actual, args.task, max_chars=args.max_chars or 2000, design=design)
+        text = format_task_context(actual, task, max_chars=args.max_chars or 2000, design=design)
     print(text, end="")
     return 0
 
@@ -373,7 +374,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_context = subparsers.add_parser("context", help="Generate compact size-bounded text context for an AI agent")
     p_context.add_argument("repo", help="Path to the repository root")
     p_context.add_argument("--design", "-d", required=False, help="Optional path to design.yaml or PROJECT.mdm")
-    p_context.add_argument("--task", help="Focus on a task description, symbol or file path")
+    p_context.add_argument("--task", help="Focus on a task, symbol or path. Use - to read text or a diff from stdin")
     p_context.add_argument("--max-chars", type=int, help="Character budget (default 4000, or 2000 with --task)")
     p_context.set_defaults(func=cmd_context)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.0
+
+- Add optional task context to the CLI, MCP server and bundled plugin. `pmap context . --task 'Cart.total'` returns matching paths and line ranges, with selected incoming references for a single match. Pipe a diff with `--task -`. Unknown names and symptoms get a short overview. Existing requests without a task keep their previous budgets.
+- Compare ordinary search, an 8,000-character overview and adaptive context in [54 matched Codex attempts](bench/reports/adaptive-pilot.md). Recompute the paired comparisons locally from the published counts.
+
 ## 0.17.0
 
 - Suggest JS and TS tests through shared module variables, object methods and callbacks keyed by an exported Symbol. At depth two or higher, hybrid JSON reports explain these with `state_hint`, `callback_hint` and `effect_evidence`. Check test order and isolation when investigating shared state.

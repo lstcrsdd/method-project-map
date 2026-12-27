@@ -14,13 +14,18 @@ def _references(task: str, paths: set[str]):
     """Prefer explicit paths and code-like words over coincidences in prose."""
     files = {}
     symbols = set()
+    single = task.strip().rstrip(".")
+    diff = False
     for line in task.splitlines():
         # A patch can contain many unrelated identifiers. Only use its paths.
         if line.startswith(("+++ ", "--- ")):
-            path = line[4:].split("\t", 1)[0].removeprefix("a/").removeprefix("b/")
+            diff = True
+            path = line[4:].split("\t", 1)[0]
+            prefix = "a/" if line.startswith("--- ") else "b/"
+            path = path.removeprefix(prefix)
             if path in paths:
                 files[path] = None
-    if files:
+    if diff:
         return files, symbols
     for hit in re.finditer(r"[\w$./-]+(?:::\w+)*(?::\d{1,9})?", task):
         token = hit.group().rstrip(".")
@@ -31,35 +36,40 @@ def _references(task: str, paths: set[str]):
             continue
         if not token or "/" in token or "-" in token:
             continue
-        if (token == task.strip().rstrip(".") or "_" in token or "." in token or "::" in token
-                or re.search(r"[a-z][A-Z]", token) or task[hit.end():].startswith(("(", "`"))):
+        if (token == single or "_" in token or "." in token or "::" in token
+                or re.search(r"[a-z][A-Z]", token) or task.startswith(("(", "`"), hit.end())):
             symbols.add(token.replace("::", "."))
     return files, symbols
 
 
-def _matches(nodes: list[ActualNode], task: str):
-    files, symbols = _references(task, {n.location.path for n in nodes})
+def _matches(nodes: dict[str, ActualNode], task: str):
+    ref = task.strip()
+    if ref in nodes:
+        return [(nodes[ref], "ID")]
+    files, symbols = _references(task, {n.location.path for n in nodes.values()})
+    if not files and not symbols:
+        return []
     by_name = defaultdict(list)
     by_path = defaultdict(list)
     matches = {}
-    for node in nodes:
-        if node.id == task.strip():
-            return [(node, "ID")]
+    for node in nodes.values():
         if node.location.path in files:
             by_path[node.location.path].append(node)
-        if node.kind != "module":
+        if symbols and node.kind != "module":
             by_name[node.name.replace("::", ".").split(".")[-1]].append(node)
     for path, line in files.items():
         group = by_path[path]
         inside = [n for n in group if line and n.location.line_start <= line <= n.location.line_end]
         pool = inside or [n for n in group if n.kind == "module"]
         if pool:
-            node = min(pool, key=lambda n: (n.location.line_end - n.location.line_start, n.id))
+            node = min(pool, key=lambda n: (n.location.line_end - n.location.line_start, n.kind == "module", n.id))
             matches[node.id] = (node, "path")
     for term in sorted(symbols):
         group = by_name.get(term.split(".")[-1], ())
         qualified = [n for n in group if ("." + n.qualified_name.replace("::", ".")).endswith("." + term)]
-        for node in qualified or group:
+        candidates = qualified or group
+        local = [n for n in candidates if n.location.path in files]
+        for node in local or candidates:
             matches.setdefault(node.id, (node, "name" if qualified or term == node.name else "name only"))
     return sorted(matches.values(), key=lambda pair: (
         pair[1] != "path", is_test_path(pair[0].location.path), pair[0].id))
@@ -77,7 +87,8 @@ def _focus(actual: ActualMap, matches, nodes):
         target = matches[0][0]
         nearby = set()
         for edge in actual.edges:
-            if edge.confidence != "resolved" or edge.type_only or not edge.location:
+            if (edge.confidence != "resolved" or edge.type_only or not edge.location
+                    or (edge.bridge and edge.bridge.get("missing"))):
                 continue
             if edge.to_id != target.id or edge.kind not in ("calls", "imports", "inherits"):
                 continue
@@ -106,7 +117,7 @@ def format_task_context(actual: ActualMap, task: str, max_chars: int = 2000,
     if type(max_chars) is not int or max_chars < 1:
         raise ValueError("max_chars must be a positive integer")
     nodes = {n.id: n for n in actual.nodes if not n.external and n.location}
-    matches = _matches(list(nodes.values()), task)
+    matches = _matches(nodes, task)
     if not matches:
         overview = format_agent_context(actual, design=design, max_chars=max_chars)
         if len(overview) <= max_chars:

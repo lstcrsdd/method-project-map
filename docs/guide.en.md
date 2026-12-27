@@ -324,6 +324,7 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 | Need | Command | MCP tool |
 |---|---|---|
 | Overview | `pmap context . --max-chars 8000` | `pmap_overview` |
+| Start from a task | `pmap context . --task 'Cart.total'` | `pmap_overview {"task":"Cart.total"}` |
 | Where is a class or function (also suggests near names) | `pmap find NAME` | `pmap_find` |
 | One item: location, signature, links, users | `pmap show REF` | `pmap_show` |
 | The code of one function or class instead of a whole file | `pmap source REF` | `pmap_source` |
@@ -333,6 +334,8 @@ The note comes from a cached map (`~/.pmap/cache`), refreshed in the background 
 | Save a fresh map | `pmap scan .` | `pmap_scan` |
 
 `REF` is a node id (`sym:pkg.module:Class.method`, `mod:pkg.module`), a file path or a qualified name. The rules agents follow are in [AGENT_PROTOCOL.md](AGENT_PROTOCOL.md).
+
+For task context, pass a short bug report, a function name or a path like `src/cart.py:42`. You can also pipe a patch with `git diff | pmap context . --task -`. The map shows candidate locations and, for one match, up to three related files. Check the qualifier when you see `[name only]`. Without a match you get a small overview. The default task budget is 2,000 characters. Use `--max-chars` to change it. See the [three-mode trial](../bench/reports/adaptive-pilot.md).
 
 ### Does it help?
 

@@ -62,6 +62,32 @@ class TestAdaptiveRunner(unittest.TestCase):
         self.assertNotIn("private-id", json.dumps(row))
         self.assertIsNone(grade_pilot.usage(events, ["src/target.js"])["first_path_seconds"])
 
+    def test_overlapping_commands_keep_completion_index_and_earliest_target_start(self):
+        events = [dict(type="item.completed", item=dict(type="command_execution", id=key, command=cmd))
+                  for key, cmd in (("other", "ls"), ("fast", "head file.py"), ("slow", "cat file.py"))]
+        times = {"other": 0.1, "fast": 2.4, "slow": 1.2}
+        row = grade_pilot.usage(events, ["file.py"], command_starts=times, setup_seconds=0.1)
+        self.assertEqual(row["first_path_command"], 2)
+        self.assertEqual(row["first_path_seconds"], 1.3)
+
+    def test_grade_requires_the_staged_number_of_arms(self):
+        for adaptive in (False, True):
+            with self.subTest(adaptive=adaptive), tempfile.TemporaryDirectory() as tmp:
+                for case, repeat, mode, _ in pilot_agent.plan(adaptive):
+                    slot = Path(tmp) / f"{case['task']}-{repeat}-{mode}"
+                    slot.mkdir()
+                    (slot / "time.json").touch()
+                argv = ["grade_pilot.py", tmp, tmp]
+                with patch.object(grade_pilot, "grade", return_value={"success": True}) as grade, \
+                        patch.object(sys, "stderr", io.StringIO()), patch.object(sys, "stdout", io.StringIO()) as out:
+                    with patch.object(sys, "argv", argv + ([] if adaptive else ["--adaptive"])):
+                        with self.assertRaises(SystemExit):
+                            grade_pilot.main()
+                        grade.assert_not_called()
+                    with patch.object(sys, "argv", argv + (["--adaptive"] if adaptive else [])):
+                        grade_pilot.main()
+                    self.assertEqual(len(json.loads(out.getvalue())), 54 if adaptive else 36)
+
     def test_launch_rejects_mismatched_staging_before_starting_any_arm(self):
         with tempfile.TemporaryDirectory() as tmp:
             for case, repeat, mode, order in list(pilot_agent.plan(adaptive=True))[:3]:
