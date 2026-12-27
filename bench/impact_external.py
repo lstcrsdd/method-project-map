@@ -57,6 +57,7 @@ def evaluate(root: Path, commit: str, parent: str, inputs: list[str], depth: int
     return {"commit": commit, "parent": parent, "inputs": inputs,
             "files": files["test_candidates"], "symbols": symbols["test_candidates"],
             "hybrid": hybrid["test_candidates"], "additional_tests": hybrid["additional_tests"],
+            "effect_evidence": hybrid.get("effect_evidence", {}),
             "reasons": hybrid["test_reasons"], "outside": hybrid["outside_symbols"],
             "unmapped": files["unmapped"], "missing_grammars": files["missing_grammars"],
             "next_test_depth": files.get("next_test_depth"), "scan_errors": files["scan_errors"]}

@@ -103,6 +103,19 @@ class TestExternalReplay(unittest.TestCase):
         self.assertEqual(result["files"]["unmeasured"], 1)
         self.assertEqual(result["files"]["checked_without_failure"], 2)
 
+    def test_root_js_sources_and_typescript_tests_require_both_grammars(self):
+        (self.root / "atom").mkdir()
+        paths = ["index.js", "atom/index.js", "atom/index.test.ts", "atom/production.test.js"]
+        parent = self.commit(dict.fromkeys(paths, "A"))
+        commit = self.commit(dict.fromkeys(paths, "B"))
+        with patch("bench.impact_failures.evaluate") as evaluate, patch("bench.impact_failures.langs.available") as grammar:
+            grammar.side_effect = lambda name: name == "javascript"
+            with self.assertRaisesRegex(ValueError, "typescript"):
+                predict(self.root, commit, 2, "nanostores/nanostores")
+            grammar.side_effect = None
+            predict(self.root, commit, 2, "nanostores/nanostores")
+            evaluate.assert_called_once_with(self.root, commit, parent, ["atom/index.js", "index.js"], 2)
+
     def test_nested_typescript_replay_never_overlays_colocated_tests(self):
         layouts = {"remeda/remeda": "packages/remeda/src/", "toss/es-toolkit": "src/",
                    "fabian-hiller/valibot": "library/src/"}

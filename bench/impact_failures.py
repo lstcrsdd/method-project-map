@@ -32,6 +32,10 @@ MANIFESTS = {
     "js-final": "impact-js.json",
     "ts-check": "impact-ts.json",
     "ts-other": "impact-ts.json",
+    "state-check": "impact-state.json",
+    "state-valibot": "impact-state.json",
+    "state-nano": "impact-state.json",
+    "state-final": "impact-state.json",
 }
 
 JS_LAYOUTS = {
@@ -42,6 +46,7 @@ JS_LAYOUTS = {
     "remeda/remeda": ("packages/remeda/src", ".ts"),
     "toss/es-toolkit": ("src", ".ts"),
     "fabian-hiller/valibot": ("library/src", ".ts"),
+    "nanostores/nanostores": (".", ".js"),
 }
 
 
@@ -63,6 +68,8 @@ def predict(root: Path, commit: str, depth: int, project: str = "") -> dict:
     languages = {required[Path(p).suffix] for p in inputs if Path(p).suffix in required}
     if project == "immerjs/immer":
         languages.add("javascript")  # TS sources, JS tests
+    if project == "nanostores/nanostores":
+        languages.add("typescript")  # JS sources, TS tests
     for language in sorted(languages):
         if not langs.available(language):
             raise ValueError(f"Install the {language} grammar before replaying {root.name}")
