@@ -535,6 +535,17 @@ class TestHybrid(unittest.TestCase):
         self.assertNotIn("message.test.ts", review(self.scan(), self.root, ["check"], hybrid=True)["test_reasons"])
 
     @needs("typescript")
+    def test_another_getter_from_the_same_store_is_not_a_read_witness(self):
+        self.put("flags.ts", "const flags = {one: 0, two: 0}; export function change(){flags.one++} "
+                 "export function first(){return flags.one} export function second(){return flags.two}")
+        self.put("api.ts", 'import {first} from "./flags"; export function active(){return first()}')
+        self.put("one.test.ts", 'import {first, second, change} from "./flags"; first(); second(); change()')
+        self.put("two.test.ts", 'import {second, change} from "./flags"; second(); change()')
+        data = review(self.scan(), self.root, ["active"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"one.test.ts": "state_hint"})
+        self.assertEqual(data["effect_evidence"]["one.test.ts"]["reader"], "sym:flags.ts:first")
+
+    @needs("typescript")
     def test_edited_test_setting_state_can_affect_other_tests(self):
         self.put("settings.ts", "const flags = new Map(); export function put(){flags.set(1, true)} "
                  "export function read(){return flags.get(1)}")

@@ -31,7 +31,7 @@ def effect_hints(actual: ActualMap, selected: set[str], edited: set[str], depth:
     calls = defaultdict(set)
     deferred = defaultdict(set)
     sites = defaultdict(set)
-    readers = defaultdict(dict)
+    readers = defaultdict(lambda: defaultdict(set))
     writers = defaultdict(dict)
     for edge in actual.edges:
         src, dst = edge.from_id, edge.to_id
@@ -53,7 +53,7 @@ def effect_hints(actual: ActualMap, selected: set[str], edited: set[str], depth:
             # A setter can read its prior value during an update. Require
             # a separate, read-only observation in the suggested test.
             if mode == "read":
-                readers[key][test] = dst
+                readers[key][test].add(dst)
             if mode != "read":
                 writers[key][test] = dst
 
@@ -62,9 +62,12 @@ def effect_hints(actual: ActualMap, selected: set[str], edited: set[str], depth:
     def share(changed, accessor, context=None):
         for (module, binding), mode in access.get(accessor, {}).items():
             key = module, binding
-            for path, reader in readers[key].items():
-                if mode == "read" and path not in writers[key]:
+            for path, getters in readers[key].items():
+                # Another getter on the same object might access a different
+                # field. For a read require the precise accessor in the test.
+                if mode == "read" and (path not in writers[key] or accessor not in getters):
                     continue
+                reader = accessor if mode == "read" else min(getters)
                 evidence = dict(reason="state_hint", changed=changed, module=module, binding=binding,
                                 accessor=accessor, access=mode, reader=reader)
                 if mode == "read":
