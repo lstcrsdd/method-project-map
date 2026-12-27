@@ -1,6 +1,6 @@
 # Does Project Map help an agent finish a real fix?
 
-This protocol was set before the [first real-fix pilot](reports/real-pilot.md) for [issue #12](https://github.com/lstcrsdd/method-project-map/issues/12). The [earlier measurements](reports/context-cost.md) cover lookup size and historical test recommendations. The larger evaluation on independent tasks is still pending.
+This protocol was set before the [first real-fix pilot](reports/real-pilot.md) for [issue #12](https://github.com/lstcrsdd/method-project-map/issues/12). The [earlier measurements](reports/context-cost.md) cover lookup size and historical test recommendations. The [independent comparison](reports/holdout.md) covers 20 further tasks in eight repositories.
 
 ## A verified fix
 
@@ -228,3 +228,40 @@ python3 bench/compact_followup.py launch "$out/ranked" --direct
 python3 bench/compact_followup.py grade "$out/ranked" --direct --clones "$clones" > "$out/ranked.json"
 python3 bench/batch_metrics.py "$out/attempts.json" --direct --followup "$out/ranked.json"
 ```
+
+## Reproducing the independent comparison
+
+Read the [frozen protocol](holdout-protocol.md), [task manifest](holdout_tasks.json) and [report](reports/holdout.md). Recompute the paired estimates and inspect each task offline with the standard library. The scorer also accepts subsets of whole tasks, so check that the primary result includes 20 tasks and 60 triples.
+
+```sh
+python3 -m bench.holdout_metrics bench/reports/holdout.json
+```
+
+For a fresh run, follow the isolation guidance above. Use the same CLI and model as the first pilot, Python 3.14.8, Node 24.24.0 and the same tree-sitter versions. The test interpreter had pytest 9.0.2, hypothesis 6.179.0, pretend 1.0.9, tomli_w 1.2.0, simplejson 4.3.0 and time-machine 3.6.0. Test runs disable pytest plugin autoload. Keep the map in separate environments with the optional grammars. Use the harness in this checkout and set absolute paths for the following inputs.
+
+- `clones` contains Git repositories named `click`, `packaging`, `humanize`, `attrs`, `structlog`, `marshmallow`, `commander.js` and `nanostores`, with each fix and its first parent.
+- `previous` points to a `pmap` executable running [0.21](https://github.com/lstcrsdd/method-project-map/tree/76789024fe72925fb957ffbf18b4f95673641120). `current` runs the [frozen 0.22 search](https://github.com/lstcrsdd/method-project-map/tree/951805873f5cc40b060f5ac5b938f844f783a275). A separate virtual environment per revision with `pip install '.[langs]'` works. Do not copy upstream tests or labels into the map.
+- `out` is a fresh directory outside the repository. Keep both that directory and the temporary source snapshots until verification finishes. Prepare the Node dependencies separately. The primary trial pinned fake-timers 15.5.0. The report also checks the patches with the upstream 11.2.2 dependency.
+
+```sh
+set -e
+npm install --prefix "$out/deps" --ignore-scripts --no-audit --no-fund --save-exact \
+    @sinonjs/fake-timers@15.5.0 @sinonjs/commons@3.0.1 type-detect@4.0.8
+export PMAP_TRIAL_NODE_MODULES="$out/deps/node_modules"
+python3 -m bench.holdout controls "$out/controls" --clones "$clones"
+python3 -m bench.holdout stage "$out/run" --clones "$clones" \
+    --previous "$previous" --current "$current" --jobs 3
+python3 -m bench.holdout_replay "$out/run" "$clones" > "$out/replay.json"
+```
+
+Check the controls, snapshots, staged prompts and [expected path and line counts](reports/holdout-replay.json) before continuing. Replay reads the upstream diff after staging and never supplies results to agents. Use only disposable, trusted workspaces. The next block **launches 180 Codex sessions** through the signed-in CLI. Up to three triples run at once. Prompts, tool results and code encountered by Codex go to the configured model service. The map itself runs locally.
+
+```sh
+python3 -m bench.holdout launch "$out/run" --jobs 3
+python3 -m bench.holdout grade "$out/run" --clones "$clones" --jobs 2 > "$out/attempts.json"
+python3 -m bench.holdout_metrics "$out/attempts.json"
+```
+
+The runner refuses to relaunch any started slot. Use `--start N --stop M` for a half-open range of zero-based triples. Preserve failed attempts. After a CLI infrastructure error, keep the affected logs, review the interruption and stage the entire affected triple afresh in a different directory before resuming. Never publish raw workspace paths, generated patches or agent logs.
+
+To reproduce the separate Nanostores sensitivity check, keep the same generated patches. In a disposable copy of the evaluator change the required fake-timers version in `real_fixes.py` to 11.2.2 and point `PMAP_TRIAL_NODE_MODULES` to a matching install. Public test counts with this version are 85 (`mixed-path`), 92 (`removed-listener`), 84 (`previous-value`) and 71 (`preserve-snapshots`). Update only those public counts in the copy of the manifest. Run `controls` and `grade` for those tasks with separate logs. Compare public failures and all hidden counts. Keep these results separate from the primary grades.

@@ -1,0 +1,351 @@
+{
+  "totals": {
+    "files": 24,
+    "hunks": 62,
+    "extra_paths": 25,
+    "useful_paths": 8,
+    "tasks": 20,
+    "tasks_with_extra_paths": 11,
+    "tasks_with_useful_paths": 8,
+    "direct": {
+      "files_seen": 11,
+      "lines_shown": 758,
+      "hunks_hit": 10,
+      "tasks_with_all_files": 10,
+      "tasks_with_any_file": 11,
+      "tasks_with_any_hunk": 6,
+      "tasks_with_all_hunks": 6
+    },
+    "alternatives": {
+      "files_seen": 19,
+      "lines_shown": 758,
+      "hunks_hit": 10,
+      "tasks_with_all_files": 16,
+      "tasks_with_any_file": 19,
+      "tasks_with_any_hunk": 6,
+      "tasks_with_all_hunks": 6
+    }
+  },
+  "by_task": {
+    "echo-control-input": {
+      "files": 1,
+      "hunks": 7,
+      "extra_paths": 1,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 71,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 71,
+        "hunks_hit": 0
+      }
+    },
+    "inert-setter": {
+      "files": 1,
+      "hunks": 1,
+      "extra_paths": 2,
+      "useful_paths": 1,
+      "direct": {
+        "files_seen": 0,
+        "lines_shown": 50,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 50,
+        "hunks_hit": 0
+      }
+    },
+    "inspector-ipv6": {
+      "files": 1,
+      "hunks": 7,
+      "extra_paths": 0,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 65,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 65,
+        "hunks_hit": 0
+      }
+    },
+    "final-progress": {
+      "files": 1,
+      "hunks": 1,
+      "extra_paths": 1,
+      "useful_paths": 1,
+      "direct": {
+        "files_seen": 0,
+        "lines_shown": 53,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 53,
+        "hunks_hit": 0
+      }
+    },
+    "existing-clock": {
+      "files": 1,
+      "hunks": 1,
+      "extra_paths": 0,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 29,
+        "hunks_hit": 1
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 29,
+        "hunks_hit": 1
+      }
+    },
+    "inspector-wait": {
+      "files": 1,
+      "hunks": 4,
+      "extra_paths": 0,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 42,
+        "hunks_hit": 4
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 42,
+        "hunks_hit": 4
+      }
+    },
+    "mixed-artifact-path": {
+      "files": 1,
+      "hunks": 1,
+      "extra_paths": 2,
+      "useful_paths": 1,
+      "direct": {
+        "files_seen": 0,
+        "lines_shown": 66,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 66,
+        "hunks_hit": 0
+      }
+    },
+    "partial-prefix": {
+      "files": 1,
+      "hunks": 1,
+      "extra_paths": 2,
+      "useful_paths": 1,
+      "direct": {
+        "files_seen": 0,
+        "lines_shown": 4,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 4,
+        "hunks_hit": 0
+      }
+    },
+    "mixed-path": {
+      "files": 1,
+      "hunks": 3,
+      "extra_paths": 3,
+      "useful_paths": 1,
+      "direct": {
+        "files_seen": 0,
+        "lines_shown": 24,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 24,
+        "hunks_hit": 0
+      }
+    },
+    "license-ref-spelling": {
+      "files": 1,
+      "hunks": 1,
+      "extra_paths": 0,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 53,
+        "hunks_hit": 1
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 53,
+        "hunks_hit": 1
+      }
+    },
+    "frozen-message": {
+      "files": 1,
+      "hunks": 2,
+      "extra_paths": 0,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 6,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 6,
+        "hunks_hit": 0
+      }
+    },
+    "removed-listener": {
+      "files": 1,
+      "hunks": 5,
+      "extra_paths": 3,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 0,
+        "lines_shown": 13,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 0,
+        "lines_shown": 13,
+        "hunks_hit": 0
+      }
+    },
+    "single-negative-sign": {
+      "files": 1,
+      "hunks": 1,
+      "extra_paths": 0,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 62,
+        "hunks_hit": 1
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 62,
+        "hunks_hit": 1
+      }
+    },
+    "no-exception": {
+      "files": 2,
+      "hunks": 4,
+      "extra_paths": 3,
+      "useful_paths": 1,
+      "direct": {
+        "files_seen": 0,
+        "lines_shown": 25,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 25,
+        "hunks_hit": 0
+      }
+    },
+    "previous-value": {
+      "files": 1,
+      "hunks": 2,
+      "extra_paths": 0,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 27,
+        "hunks_hit": 2
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 27,
+        "hunks_hit": 2
+      }
+    },
+    "empty-enumeration": {
+      "files": 1,
+      "hunks": 1,
+      "extra_paths": 0,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 25,
+        "hunks_hit": 1
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 25,
+        "hunks_hit": 1
+      }
+    },
+    "aliased-errors": {
+      "files": 3,
+      "hunks": 7,
+      "extra_paths": 2,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 49,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 49,
+        "hunks_hit": 0
+      }
+    },
+    "preserve-snapshots": {
+      "files": 2,
+      "hunks": 6,
+      "extra_paths": 3,
+      "useful_paths": 1,
+      "direct": {
+        "files_seen": 0,
+        "lines_shown": 24,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 24,
+        "hunks_hit": 0
+      }
+    },
+    "iterable-constraints": {
+      "files": 1,
+      "hunks": 6,
+      "extra_paths": 0,
+      "useful_paths": 0,
+      "direct": {
+        "files_seen": 1,
+        "lines_shown": 10,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 10,
+        "hunks_hit": 0
+      }
+    },
+    "empty-sentinel": {
+      "files": 1,
+      "hunks": 1,
+      "extra_paths": 3,
+      "useful_paths": 1,
+      "direct": {
+        "files_seen": 0,
+        "lines_shown": 60,
+        "hunks_hit": 0
+      },
+      "alternatives": {
+        "files_seen": 1,
+        "lines_shown": 60,
+        "hunks_hit": 0
+      }
+    }
+  }
+}

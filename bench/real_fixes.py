@@ -101,7 +101,10 @@ def prepare(clones, case, dest, *, fixed=False, hidden=False):
                    ' -m pytest -q --tb=short -c /dev/null --rootdir=. -p no:cacheprovider ' +
                    shlex.join(tests))
     else:
-        command = "node --test --test-reporter=spec " + shlex.join(tests)
+        # With mocked nextTick, isolated Node workers may report only the
+        # module name. Preserve individual failure IDs in the single-file check.
+        isolation = "--test-isolation=none " if hidden and case.get("node_modules") == "fake-timers" else ""
+        command = "node --test " + isolation + "--test-reporter=spec " + shlex.join(tests)
     (dest / "check").write_text("#!/bin/sh\nset -e\n" + command + "\n", encoding="utf-8")
     (dest / "check").chmod(0o755)
 
@@ -164,25 +167,17 @@ def evaluate(clones, case, attempt=None, *, fixed=False):
     return result
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("clones", type=Path)
-    parser.add_argument("output", type=Path)
-    trial = parser.add_mutually_exclusive_group()
-    trial.add_argument("--compact", action="store_true", help="Use the compact workflow pilot tasks")
-    trial.add_argument("--batch", action="store_true", help="Use the batched workflow pilot tasks")
-    trial.add_argument("--direct", action="store_true", help="Use the direct source context pilot tasks")
-    args = parser.parse_args()
-    args.output.mkdir(parents=True, exist_ok=True)
-    cases = trial_tasks(args.compact, args.batch, args.direct)
+def controls(clones, output, cases):
+    """Require the same failure set twice and reject incomplete public or held-out suites."""
+    output.mkdir(parents=True, exist_ok=True)
     for case in cases:
         failures = None
         for side in ("parent", "fixed"):
             for trial in (1, 2):
-                checks = evaluate(args.clones, case, fixed=side == "fixed")
+                checks = evaluate(clones, case, fixed=side == "fixed")
                 for suite, (status, log) in checks.items():
                     name = f"{case['task']}-{side}-{trial}-{suite}"
-                    (args.output / (name + ".log")).write_text(log, encoding="utf-8")
+                    (output / (name + ".log")).write_text(log, encoding="utf-8")
                     counts = test_counts(status, log)
                     total = counts["passed"] + counts["failed"]
                     if total != case["expected"][suite]:
@@ -196,3 +191,16 @@ if __name__ == "__main__":
                     print(name, status, counts, flush=True)
                     if status != int(side == "parent" and suite == "hidden"):
                         raise SystemExit(f"Unexpected result for {name}. Inspect the log.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("clones", type=Path)
+    parser.add_argument("output", type=Path)
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument("--compact", action="store_true", help="Use the compact workflow pilot tasks")
+    trial.add_argument("--batch", action="store_true", help="Use the batched workflow pilot tasks")
+    trial.add_argument("--direct", action="store_true", help="Use the direct source context pilot tasks")
+    args = parser.parse_args()
+    cases = trial_tasks(args.compact, args.batch, args.direct)
+    controls(args.clones, args.output, cases)
