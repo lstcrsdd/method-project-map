@@ -108,6 +108,86 @@ class TestHybrid(unittest.TestCase):
         data = review(actual, self.root, ["configure"], hybrid=True)
         self.assertEqual(data["additional_tests"], ["test_child.py"])
 
+    def test_constructor_chain_survives_a_direct_witness(self):
+        # A parser has direct tests, plus a public entry behind local helpers.
+        self.put("parser.py", "def decode(): pass\ndef read(): decode()\ndef parse(): read()\n")
+        self.put("rules.py", "from parser import parse\nclass Rule:\n    def __init__(self): parse()\n"
+                 "def unrelated(): pass\n")
+        self.put("test_unit.py", "from parser import decode\ndecode()\n")
+        self.put("test_metadata.py", "from rules import Rule\nRule()\n")
+        self.put("test_unrelated.py", "from rules import unrelated\nunrelated()\n")
+        self.put("test_import.py", "import rules\n")
+        actual = self.scan()
+        before = actual.to_dict()
+        data = review(actual, self.root, ["decode"], hybrid=True)
+        self.assertEqual(data["test_candidates"], ["test_unit.py", "test_metadata.py"])
+        self.assertEqual(data["test_reasons"]["test_metadata.py"], "chain_hint")
+        self.assertCountEqual(data["additional_tests"], ["test_unrelated.py", "test_import.py"])
+        self.assertEqual(actual.to_dict(), before)
+        self.assertEqual(review(actual, self.root, ["decode"], symbols=True)["test_candidates"], ["test_unit.py"])
+        self.assertEqual(review(actual, self.root, ["decode"], hybrid=True, depth=1)["test_candidates"],
+                         ["test_unit.py"])
+        edge = next(e for e in actual.edges if e.kind == "calls" and e.to_id == "sym:parser:parse")
+        edge.confidence = "inferred"
+        self.assertIn("test_metadata.py", review(actual, self.root, ["decode"], hybrid=True)["additional_tests"])
+        edge.confidence, edge.type_only = "resolved", True
+        self.assertIn("test_metadata.py", review(actual, self.root, ["decode"], hybrid=True)["additional_tests"])
+
+    def test_local_cycles_and_file_crossings(self):
+        self.put("ops.py", "def seed(): recur()\ndef recur(): seed()\ndef entry(): recur()\n")
+        self.put("test_unit.py", "from ops import seed\nseed()\n")
+        self.put("test_client.py", "from ops import entry\nentry()\n")
+        self.put("gateway.py", "from ops import entry\ndef send(): entry()\n")
+        self.put("test_gateway.py", "from gateway import send\nsend()\nimport ops\n")
+        actual = self.scan()
+        data = review(actual, self.root, ["seed"], hybrid=True, depth=1)
+        self.assertEqual(data["test_reasons"], {"test_unit.py": "symbol", "test_client.py": "chain_hint",
+                                               "test_gateway.py": "additional"})
+        actual.edges.reverse()
+        self.assertEqual(review(actual, self.root, ["seed"], hybrid=True, depth=1), data)
+        self.assertEqual(review(actual, self.root, ["seed"], hybrid=True)["test_reasons"]["test_gateway.py"],
+                         "chain_hint")
+
+    def test_helpers_cannot_mask_tests_or_disappear_from_the_union(self):
+        (self.root / "tests").mkdir()
+        self.put("tests/conftest.py", "from maths import add\nadd(1, 2)\n")
+        self.put("tests/demo.py", "from maths import add\nadd(1, 2)\n")
+        self.put("tests/custom.py", "from maths import add\ndef test_custom(): add(1, 2)\n")
+        self.put("tests/extra_test.py", "from maths import add\nadd(1, 2)\n")
+        actual = self.scan()
+        data = review(actual, self.root, ["add"], hybrid=True)
+        self.assertCountEqual(data["test_candidates"], ["test_orders.py", "tests/custom.py", "tests/extra_test.py"])
+        self.assertCountEqual(data["additional_tests"], ["test_other.py", "tests/conftest.py", "tests/demo.py"])
+        self.assertCountEqual(data["test_candidates"] + data["additional_tests"],
+                              review(actual, self.root, ["maths.py"])["test_candidates"])
+        self.baseline()
+        self.put("tests/conftest.py", "from maths import add\nadd(2, 3)\n")
+        self.put("maths.py", self.maths.replace("+", "*"))
+        self.assertEqual(review(self.scan(), self.root, hybrid=True)["test_candidates"][0], "tests/conftest.py")
+
+    def test_only_custom_paths_and_incomplete_scans_stay_visible(self):
+        (self.root / "tests").mkdir()
+        self.put("util.py", "def read(): pass\n")
+        self.put("tests/custom.py", "from util import read\nread()\n")
+        self.assertEqual(review(self.scan(), self.root, ["read"], hybrid=True)["test_candidates"],
+                         ["tests/custom.py"])
+        self.put("test_util.py", "import util\n")
+        self.put("broken.py", "def bad(:\n")
+        self.assertEqual(review(self.scan(), self.root, ["read"], hybrid=True)["additional_tests"], [])
+
+    def test_mixed_edits_narrow_only_the_covered_source(self):
+        self.put("gateway.py", "from maths import sub\ndef other(): sub(2, 1)\n")
+        self.put("test_gateway.py", "from gateway import other\nother()\n")
+        self.put("settings.py", "SIZE = 10\ndef size(): return SIZE\n")
+        self.put("bridge.py", "from settings import size\ndef query(): return size()\n")
+        self.put("test_config.py", "from bridge import query\nquery()\n")
+        self.baseline()
+        self.put("maths.py", "UNIT = 2\n" + self.maths.replace("+", "*"))
+        self.put("settings.py", "SIZE = 20\ndef size(): return SIZE\n")
+        data = review(self.scan(), self.root, hybrid=True)
+        self.assertEqual(data["test_reasons"], {"test_orders.py": "symbol", "test_other.py": "nearest_file",
+                                               "test_config.py": "call_path", "test_gateway.py": "additional"})
+
     def test_test_filenames_match_whole_words_only_inside_linked_candidates(self):
         self.put("helpers.py", "def limitResponseSize(): pass\ndef sibling(): pass\n")
         self.put("test_direct.py", "from helpers import limitResponseSize\nlimitResponseSize()\n")
