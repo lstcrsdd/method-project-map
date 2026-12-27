@@ -299,17 +299,29 @@ git diff | pmap context . --task -
 
 In MCP, pass `{"task":"Cart.total"}` to `pmap_overview`. A match gives paths, line ranges and IDs for `pmap show` or `pmap source`. With a single match you may also see tests and callers. Check the module or class for `[name only]` matches. A symptom without a recognizable name gets a short overview. Task context defaults to 2,000 characters. Omit the task to keep the usual overview.
 
+### Keep test output and repeated reads short
+
+```sh
+pmap source src/cart.py --lines 40-68 --session cart-42
+pmap source src/cart.py --lines 30-90 --session cart-42
+pmap run-tests -- python -m pytest -q
+pmap run-tests -- node --test --test-reporter=spec
+```
+
+With a fresh session ID per task, the second read skips unchanged lines 40–68. Omit the session for a full reread. The test wrapper preserves the exit status and prioritizes summaries and failure names within 2,000 characters. Add `--log NEW_FILE` before `--` to save the complete output. See [limits and data storage](docs/AGENT_PROTOCOL.md#reading-and-checking-a-change).
+
 ### Benchmark
 
-The [three-mode trial](bench/reports/adaptive-pilot.md) ran 54 fresh Codex sessions on the [first pilot’s](bench/reports/real-pilot.md) six upstream fixes across five repositories.
+The [compact trial](bench/reports/compact-pilot.md) compared 54 fresh Codex sessions on six new fixes across six repositories. Each mode passed all public and held-out checks.
 
-| Metric | Search | 8,000-character overview | Adaptive |
+| Metric | Ordinary search | Adaptive | Compact |
 |---|---:|---:|---:|
-| Verified fixes | 18/18 | 18/18 | 18/18 |
-| Uncached input per verified fix | 24,764 | 24,298 | 23,284 |
-| Mean seconds, including setup | 34.75 | 30.08 | 31.22 |
+| Uncached input per verified fix | 21,679 | 20,519 | 18,919 |
+| Mean seconds, including setup | 29.25 | 27.98 | 30.20 |
 
-Adaptive used **4.2% less** uncached input per fix than the overview (paired 95% ratio interval 0.927–0.989). The estimate against search was **6.0% less**, with an interval spanning parity (0.876–1.009). Two tasks drove most of the difference. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open. See the [earlier text audit](bench/reports/context-cost.md) and [synthetic benchmark](bench/reports/round3-codex-2026-10-19.md).
+Compact used **12.7% less** uncached input per fix than search (paired 95% ratio interval 0.827–0.921) and **7.8% less** than adaptive. Standalone test output shrank by about 95%. Compact made more shell calls and repeated more source lines than adaptive. The [20% target](https://github.com/lstcrsdd/method-project-map/issues/12) remains open. See the [previous adaptive trial](bench/reports/adaptive-pilot.md) for a different set of tasks.
+
+In a separate follow-up, using `rg -n -o` for locations and `git diff -U0` for review reduced repeated lines from 153 to 19. The additional 0.7% token reduction was inconclusive.
 
 ## With mDm
 

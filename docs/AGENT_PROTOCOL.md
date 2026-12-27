@@ -56,6 +56,8 @@ The task budget defaults to 2,000 characters. Omit the task for the original ove
 | Locate a symbol (exact, `Class.method`, or a guess) | `pmap find <name>` | `pmap_find {name}` |
 | One node: location, signature, members, uses / used by | `pmap show <node-id \| path>` | `pmap_show {ref}` |
 | Read one symbol instead of a whole file | `pmap source <node-id>` | `pmap_source {ref, context_lines}` |
+| Expand an earlier read | `pmap source src/cart.py --lines 30-80 --session cart-42` | `pmap_source {ref, lines, session}` |
+| Compact test output | `pmap run-tests -- python -m pytest -q` | CLI only |
 | Dependent files and candidate tests | `pmap impact [paths...] [--depth N]` | `pmap_impact {paths?, depth?}` |
 | Trace callers of changed declarations | `pmap impact --symbols [name or ID ...]` | `pmap_impact {symbols: true, paths?}` |
 | Combine file and declaration evidence | `pmap impact --hybrid --tests-only` | `pmap_impact {hybrid: true, tests_only: true}` |
@@ -64,6 +66,18 @@ The task budget defaults to 2,000 characters. Omit the task for the original ove
 | Cross-language checks and optional architecture rules | `pmap check .` | `pmap_check {design?}` |
 | What changed since the saved scan | `pmap stale .` | `pmap_stale` |
 | Save a fresh map | `pmap scan .` | `pmap_scan` |
+
+### Reading and checking a change
+
+Use the location of a symbol or a one-based inclusive file range. `--lines 30-80` overrides the symbol bounds in the same file. `--context N` extends the range before the 400-line cap. A session remembers only lines emitted within that cap. Pick a fresh identifier for each task. The CLI and MCP can share one when they use the same local `PMAP_HOME`. After a file changes the next read shows the full requested range. To recover output after context loss or terminal truncation, omit the session parameter. External reads such as `rg` and `git diff` do not update this history.
+
+History is opt-in. Files under `~/.pmap/sessions/reads-*.json` contain hashed file identities, content digests and line intervals. The session name is hashed in the filename. Reads ignore state after 48 hours of inactivity. The existing hook cleanup can remove old files. At most 128 files and 128 intervals per file are remembered per session. A missing, corrupt or unwritable cache can repeat text. Concurrent reads can also repeat text. No raw source is saved by this feature.
+
+The CLI wrapper runs only the test command you supply. It forwards arguments directly, combines stdout and stderr, and reports the child exit code (128 plus the signal on POSIX). It recognizes pytest summaries and the Node spec reporter. It prioritizes summaries and failure names over progress output. Other tools receive a bounded excerpt. The default cap is 2,000 characters, configurable with `--max-chars`. Very long runs use the first and last 128 KiB. Truncation can hide diagnostics and failure names. A zero exit alone cannot establish that the expected tests ran.
+
+For a complete copy, use `pmap run-tests --log /path/to/new.log -- COMMAND ...`. The log contains both raw streams and may contain private data. The file must be new. A log creation error prevents launching the command. Without `--log`, the wrapper keeps no persistent copy. Run the command directly for streaming output. MCP exposes source reads only here and cannot launch test processes.
+
+### Following dependencies
 
 In symbol mode each hop is one resolved edge, even within a file. Without explicit names, Git changes select the innermost declarations covering the edited lines. Git comparisons default to hybrid ranking. Explicit file paths use file mode. To restore the earlier Git behavior, use `--files` or MCP `hybrid: false`.
 

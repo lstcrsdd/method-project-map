@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0
+
+- Read inclusive file ranges with `pmap source --lines`. Reuse a task ID with `--session` or MCP `pmap_source` to skip unchanged overlaps. Omit the session for a full reread.
+- Use `pmap run-tests -- COMMAND ...` to bound output, retain the command status and prioritize pytest and Node spec summaries. Optional `--log` saves the complete output in a new file.
+- Compare ordinary search, adaptive context and compact reads and tests on [six new upstream fixes](bench/reports/compact-pilot.md). The separate follow-up tests shorter location searches and diffs.
+
 ## 0.18.0
 
 - Add optional task context to the CLI, MCP server and bundled plugin. `pmap context . --task 'Cart.total'` returns matching paths and line ranges, with selected incoming references for a single match. Pipe a diff with `--task -`. Unknown names and symptoms get a short overview. Existing requests without a task keep their previous budgets.

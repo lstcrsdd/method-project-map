@@ -12,9 +12,9 @@ import tempfile
 import time
 
 if __package__:
-    from .real_fixes import TASKS, prepare
+    from .real_fixes import COMPACT_TASKS, TASKS, prepare
 else:
-    from real_fixes import TASKS, prepare
+    from real_fixes import COMPACT_TASKS, TASKS, prepare
 
 COMMON = """Fix the reported bug in this isolated source snapshot. Work only in this directory.
 Use only local files and shell tools. No internet, external repositories, other agents or installs.
@@ -27,22 +27,45 @@ MAPPED = """Use the supplied Project Map overview to orient. It is already gener
 For further navigation you may use ./pmap find NAME, ./pmap show ID and ./pmap source ID or
 regular file search (rg) and reads. Verify inferred links before relying on them."""
 MODEL = "gpt-6.1-sol"
+COMPACT = """
+Reuse output already in this session. Locate names with a narrow rg query. For source reads,
+prefer ./pmap source REF --session fix (REF is a file or symbol ID). Add --lines 40-68 for
+an exact file range. Start small and expand if needed. Omit --session to restore skipped lines.
+Use git diff to review changes instead of rereading files. ./check summarizes output with
+pmap run-tests. For full diagnostics run ./.check-full."""
+FOCUSED = """
+For location only, use rg -n -o 'name|other' to get line numbers without whole lines.
+Then read just the relevant symbol or range once via ./pmap source REF --session fix
+(REF is a file or symbol ID, optional --lines 40-68). Reuse previous results. Expand if
+needed. Omit --session to restore skipped lines. Review your edits with git diff -U0,
+adding surrounding context if needed. ./check summarizes output with pmap run-tests.
+For full diagnostics run ./.check-full."""
 
 
-def modes(adaptive=False):
+def modes(adaptive=False, compact=False):
+    if compact:
+        return ("baseline", "adaptive", "compact")
     return ("baseline", "map", "adaptive") if adaptive else ("baseline", "map")
 
 
-def plan(adaptive=False):
-    arms = modes(adaptive)
+def plan(adaptive=False, compact=False):
+    arms = modes(adaptive, compact)
     for repeat in range(1, 4):
-        for index, case in enumerate(TASKS):
+        for index, case in enumerate(COMPACT_TASKS if compact else TASKS):
             offset = (repeat - 1 + index) % len(arms)
             for order, mode in enumerate(arms[offset:] + arms[:offset], 1):
                 yield case, repeat, mode, order
 
 
-def stage(job, output, clones, pmap):
+def snapshot(folder):
+    """Make git diff usable without exposing any upstream history."""
+    for args in (["init", "-q", "--template="], ["add", "-f", "."],
+                 ["commit", "--no-gpg-sign", "-qm", "Initial snapshot"]):
+        subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=Trial",
+                        "-c", "user.email=trial@example.invalid", *args], cwd=folder, check=True)
+
+
+def stage(job, output, clones, pmap, *, compact=False):
     case, repeat, mode, order = job
     name = f"{case['task']}-{repeat}-{mode}"
     slot = output / name
@@ -51,19 +74,34 @@ def stage(job, output, clones, pmap):
     prepare(clones, case, folder)
     # Copying the common fixture is outside the timer. Include all map preparation.
     start = time.monotonic()
-    prompt = COMMON + (BASE if mode == "baseline" else MAPPED) + "\n\n" + case["prompt"]
+    instructions = BASE if mode == "baseline" else MAPPED
+    if compact:
+        instructions += "\nRun ./check as a standalone command. A local Git snapshot is available for diffs."
+    if mode in ("compact", "focused"):
+        instructions += COMPACT if mode == "compact" else FOCUSED
+        check = folder / "check"
+        check.rename(folder / ".check-full")
+        check.write_text("#!/bin/sh\nexec ./pmap run-tests -- ./.check-full\n", encoding="utf-8")
+        check.chmod(0o755)
+    prompt = COMMON + instructions + "\n\n" + case["prompt"]
     overview = ""
-    if mode in ("map", "adaptive"):
+    if mode != "baseline":
         script = folder / "pmap"
-        script.write_text("#!/bin/sh\nexec " + shlex.quote(str(pmap)) + ' "$@"\n', encoding="utf-8")
+        home = 'export PMAP_HOME="$PWD/.pmap"\n' if compact else ""
+        script.write_text("#!/bin/sh\n" + home + "exec " + shlex.quote(str(pmap)) + ' "$@"\n', encoding="utf-8")
         script.chmod(0o755)
         # Route solely from the public symptom. Never use task labels or hidden paths.
-        options = (["--task", case["prompt"], "--max-chars", "2000"] if mode == "adaptive"
+        options = (["--task", case["prompt"], "--max-chars", "2000"] if mode != "map"
                    else ["--max-chars", "8000"])
         overview = subprocess.check_output(["./pmap", "context", ".", *options], cwd=folder, text=True)
         prompt += "\n\nProject Map overview\n" + overview
     row = dict(task=case["task"], repeat=repeat, mode=mode, order=order, folder=str(folder),
                setup_seconds=round(time.monotonic() - start, 4), overview_chars=len(overview))
+    if compact:
+        snapshot(folder)
+        exclude = folder / ".git/info/exclude"
+        exclude.parent.mkdir(exist_ok=True)
+        exclude.write_text("/.pmap/\n", encoding="utf-8")
     (slot / "prompt.txt").write_text(prompt, encoding="utf-8")
     (slot / "job.json").write_text(json.dumps(row), encoding="utf-8")
     return slot
@@ -118,27 +156,29 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--clones", type=Path)
     parser.add_argument("--pmap", type=Path, help="Absolute path of the pinned pmap launcher")
-    parser.add_argument("--adaptive", action="store_true", help="Compare baseline, map and task-aware map")
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument("--adaptive", action="store_true", help="Compare baseline, map and task-aware map")
+    trial.add_argument("--compact", action="store_true", help="Compare baseline, adaptive and compact on new tasks")
     parser.add_argument("--start", type=int, default=0, help="Zero-based matched group number")
     parser.add_argument("--stop", type=int, default=18, help="Exclusive matched group number")
     args = parser.parse_args()
     if not 0 <= args.start < args.stop <= 18:
         parser.error("Expected a non-empty range of matched groups from 0 to 18")
-    width = len(modes(args.adaptive))
-    jobs = list(plan(args.adaptive))[width * args.start:width * args.stop]
+    width = len(modes(args.adaptive, args.compact))
+    jobs = list(plan(args.adaptive, args.compact))[width * args.start:width * args.stop]
     if args.action == "stage":
         if not args.clones or not args.pmap or not args.pmap.is_absolute():
             parser.error("stage needs --clones and an absolute --pmap")
         args.output.mkdir(parents=True, exist_ok=True)
         for job in jobs:
-            stage(job, args.output, args.clones, args.pmap)
+            stage(job, args.output, args.clones, args.pmap, compact=args.compact)
     else:
         with concurrent.futures.ThreadPoolExecutor(max_workers=width) as pool:
             for i in range(0, len(jobs), width):
                 slots = [args.output / f"{c['task']}-{r}-{mode}" for c, r, mode, _ in jobs[i:i + width]]
                 case, repeat, _, _ = jobs[i]
-                if (args.output / f"{case['task']}-{repeat}-adaptive").is_dir() != args.adaptive:
-                    parser.error("Use the same --adaptive setting for stage and launch")
+                if (args.output / f"{case['task']}-{repeat}-adaptive").is_dir() != (args.adaptive or args.compact):
+                    parser.error("Use the same --adaptive or --compact setting for stage and launch")
                 for order, slot in enumerate(slots, 1):
                     if ((slot / "events.jsonl").exists() or not (slot / "job.json").is_file()
                             or json.loads((slot / "job.json").read_text())["order"] != order):

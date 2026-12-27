@@ -98,3 +98,47 @@ python3 bench/adaptive_metrics.py "$out/attempts.json"
 `first_path_seconds` adds setup time to the earliest observed start event of a completed shell command explicitly mentioning an upstream production path. Paths are matched only at grading time. A missing event yields null. Command output, symbol IDs and earlier editor operations can reveal the target without a path in the shell command. The metric measures explicit mentions only. Raw commands, timestamps by command ID, local paths and session events stay private.
 
 The scorer requires complete triples, reports lost and gained successes in each comparison and applies the original decision rule to adaptive versus ordinary search. Each contrast resamples the same task clusters and keeps all repeats. The other contrasts are descriptive. A separate set of tasks is needed for independent validation.
+
+## Reproducing the compact workflow pilot
+
+This [trial](reports/compact-pilot.md) uses [six different upstream changes](compact_tasks.json) across six projects. The primary comparison is compact versus ordinary search. The third arm uses the 0.18 adaptive workflow. All three have an identical local Git snapshot of their starting workspace, including their own launchers, with no upstream history. Each gets the same public tests and a request to run `./check` as a standalone command. The two map arms get the same task-aware overview. The compact arm also gets range and session guidance, plus `./check` wraps its original command with `pmap run-tests`. It can still run the full command with `./.check-full`. Grading always uses raw output in fresh copies.
+
+To score the [primary rows](reports/compact-pilot.json) and optionally the [exploratory follow-up](reports/compact-followup.json) without agents or upstream clones, use the standard library from the repository root.
+
+```sh
+python3 bench/compact_metrics.py bench/reports/compact-pilot.json
+python3 bench/compact_metrics.py bench/reports/compact-pilot.json --followup bench/reports/compact-followup.json
+```
+
+The same runtime and isolation notes as above apply. Add a clone named `attrs` from python-attrs/attrs. Use the current harness with an isolated `pmap` CLI pinned to [the evaluated revision](https://github.com/lstcrsdd/method-project-map/tree/143b7f53faeba85b27965f1883ad6153f53910d5). Use the same optional language grammars for the local replay. Set `clones` and `pmap` as before and use a new output directory.
+
+```sh
+set -e
+out=$(mktemp -d)
+python3 bench/real_fixes.py "$clones" "$out/controls" --compact
+python3 -m bench.compact_replay "$clones" "$out/controls"
+python3 bench/pilot_agent.py stage "$out/run" --clones "$clones" --pmap "$pmap" --compact
+```
+
+After reviewing staging, the next block **launches 54 Codex sessions**. The three modes rotate submission order within each task. Use `--start 0 --stop 1` on stage and launch for a single triple. The grader requires the completed set.
+
+```sh
+python3 bench/pilot_agent.py launch "$out/run" --compact
+python3 bench/grade_pilot.py "$clones" "$out/run" --compact > "$out/attempts.json"
+python3 bench/compact_metrics.py "$out/attempts.json"
+```
+
+We chose the following prompt variation after inspecting the first two repeats. It recommends location-only searches and reviewing a diff without unchanged context, with expansion when needed. The compact test command is identical. The following **launches 18 further sessions**, three concurrent tasks per batch. These later sessions share the original tasks, with no independent holdout or concurrent controls. Treat the results as exploratory. The scorer keeps the primary verdict unchanged.
+
+```sh
+python3 bench/compact_followup.py stage "$out/focused" --clones "$clones" --pmap "$pmap"
+python3 bench/compact_followup.py launch "$out/focused"
+python3 bench/compact_followup.py grade "$out/focused" --clones "$clones" > "$out/focused.json"
+python3 bench/compact_metrics.py "$out/attempts.json" --followup "$out/focused.json"
+```
+
+### Reading the diagnostics
+
+- `source_lines` counts exact matches to unique production lines from the parent, once per completed command per line. The [audit](read_audit.py) strips whitespace and common search or line-number prefixes and requires at least 24 characters and one letter or digit. `repeated_lines` counts later occurrences in distinct commands. `source_chars` and `repeated_chars` use the stripped lengths. Short, ambiguous, reformatted and modified lines are missed. Test diagnostics and diffs can repeat source. A match cannot establish what the model attended to.
+- `source_calls` counts explicit pmap source invocations. `omitted_lines` counts the line ranges actually marked as already shown. `check_only_chars` and `check_only_calls` cover standalone `./check` and `./.check-full` commands. Additional ad hoc probes still count toward total usage.
+- The [offline replay](compact_replay.py) uses the upstream first changed file and first hunk only **after** task selection. It follows a narrow read with a wider one and checks that the union contains every line once and editing restores full output. The log check uses the first parent controls and counts visible failure IDs. These engineering checks are independent of agent token usage.
