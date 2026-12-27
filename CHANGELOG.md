@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0
+
+- Track direct method calls on local constants constructed from JS and TS imports inside callbacks. Retain wider file coverage when an untyped method call could hide indirect users.
+- Keep partial parse warnings visible without always expanding unrelated tests. Prioritize existing tests named after direct consumers. For module-level changes at depth two or higher, `reexport_hint` allows one extra step through an explicit star re-export.
+- [Replay 59 changes in five JS and TS projects](bench/reports/impact-js.md). Priority suggestions fell from 1,863 to 1,555. Reached failing files rose from 65 to 70 of 71. The remaining file was added with its fix. On the final ten changes suggestions increased from 99 to 118 with the same coverage.
+- Add offline verification for paired Vitest and node:test reports. Report missed tests absent from the parent revision.
+
 ## 0.14.0
 
 - **Default change for Git reviews.** `pmap impact` and `pmap impact --since REV` now prioritize tests with hybrid ranking. This affects `--tests-only`, JSON, MCP and Python `review()`. For both tiers use `--include-additional` or read `test_candidates` and `additional_tests` in JSON. Scripts needing the former list can use `--files` or set `hybrid` to false. Explicit file paths still use file mode.

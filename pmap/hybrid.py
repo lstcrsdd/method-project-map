@@ -7,7 +7,11 @@ from collections import defaultdict, deque
 from pathlib import PurePosixPath
 from typing import Iterator
 
+from pmap.langs.javascript import GRAMMAR_BY_EXT, STAR_EXPORT
 from pmap.models import ActualEdge, ActualMap
+from pmap.twins_harvest import is_test_path
+
+_JS_EXTS = tuple(GRAMMAR_BY_EXT)
 
 
 def dependency_edges(actual: ActualMap) -> Iterator[ActualEdge]:
@@ -120,6 +124,19 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
     starts = {key for key, path in locations.items() if path in tests}
     reached = _distances(symbols, starts, depth)
     uncovered = {locations[key] for key in selected if key not in reached}
+    # A direct method test may coexist with a wrapper calling the same
+    # method on an untyped parameter. The spelling is not proof of a link.
+    # Keep the existing file fallback, without following an uncertain edge.
+    methods = {(locations[n.id], n.name) for n in actual.nodes
+               if n.id in selected and n.kind == "method" and locations[n.id].endswith(_JS_EXTS)}
+    if methods:
+        for edge in actual.edges:
+            if edge.kind != "calls" or edge.confidence == "resolved" or edge.type_only:
+                continue
+            src = locations.get(edge.from_id)
+            _, dot, name = (edge.target_symbol or "").rpartition(".")
+            if dot and src and (src, name) in methods:
+                uncovered.add(src)
     nearest = _nearest(files, tests, uncovered, depth)
     # Mixed module-level edits also keep direct test users.
     nearest.update(p for p in tests if outside.intersection(files.get(p, ())))
@@ -132,7 +149,24 @@ def _fallback(actual: ActualMap, selected: set[str], outside: set[str], tests: s
     result = dict.fromkeys(nearest, "nearest_file")
     result.update(dict.fromkeys(strong - nearest, "call_path"))
     result.update(dict.fromkeys(chains, "chain_hint"))
+    # A default comparator or callback may be passed as a value, with no
+    # direct call edge. Match an already linked test to the exact name of
+    # a direct consumer, never to an arbitrary substring of the import.
+    changed = {locations[key] for key in selected if locations[key].endswith(_JS_EXTS)}
+    if changed and depth >= 2:
+        consumers = {PurePosixPath(p).stem for p, targets in files.items()
+                     if p.endswith(_JS_EXTS) and not is_test_path(p) and changed.intersection(targets)}
+        for path in tests - result.keys():
+            if path.endswith(_JS_EXTS) and _test_name(path) in consumers:
+                result[path] = "name_hint"
     return result
+
+
+def _test_name(path: str) -> str:
+    stem = PurePosixPath(path).stem.removeprefix("test_")
+    if path.endswith(_JS_EXTS):
+        return re.sub(r"[._-](?:test|spec)$", "", stem)
+    return stem.removesuffix("_test").removesuffix(".test").removesuffix(".spec")
 
 
 def _words(name: str) -> tuple[str, ...]:
@@ -248,12 +282,52 @@ def _matching_names(actual: ActualMap, selected: set[str], tests: set[str]) -> s
             if node.name[5:].lstrip("_") in names:
                 matches.add(node.location.path)
     for path in tests:
-        stem = PurePosixPath(path).stem
-        test_name = stem.removeprefix("test_").removesuffix("_test").removesuffix(".test").removesuffix(".spec")
+        test_name = _test_name(path)
         words = _words(test_name)
         if test_name.lstrip("_") in names or (len("".join(words)) >= 4 and words in phrases):
             matches.add(path)
     return matches
+
+
+def _incomplete(actual: ActualMap, broad: dict, tests: set[str]) -> bool:
+    """Keep the wide fallback for errors that could obscure relevant paths."""
+    if broad["missing_grammars"]:
+        return True
+    if not actual.errors:
+        return False
+    # A partial parse in an independent JS config or test suite should
+    # not turn every import of the package entry point into a priority.
+    roots = tests.union(broad["changed"], broad["unmapped"])
+    if (not all(p.endswith(_JS_EXTS) for p in roots)
+            or any(e.kind != "partial_parse" or not e.path.endswith(_JS_EXTS) for e in actual.errors)):
+        return True
+    locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
+    dependencies: dict[str, set[str]] = defaultdict(set)
+    for edge in dependency_edges(actual):
+        if edge.from_id in locations and edge.to_id in locations:
+            dependencies[locations[edge.from_id]].add(locations[edge.to_id])
+    # Keep a partially parsed leaf test itself. If any other candidate
+    # or changed file depends on it, fall back for the entire review.
+    leaves = tests.intersection(broad["scan_errors"]) - set(broad["changed"])
+    reached = _distances(dependencies, roots - leaves, len(dependencies))
+    return any(e.path in reached for e in actual.errors)
+
+
+def _star_users(actual: ActualMap, modules: set[str], depth: int) -> set[str]:
+    """For module edits, allow one explicit export-star hop before the file budget."""
+    if depth < 2 or not any(p.endswith(_JS_EXTS) for p in modules):
+        return set()
+    locations = {n.id: n.location.path for n in actual.nodes if not n.external and n.location}
+    users: dict[str, set[str]] = defaultdict(set)
+    barrels = set()
+    for edge in dependency_edges(actual):
+        src, dst = locations.get(edge.from_id), locations.get(edge.to_id)
+        if not src or not dst or src == dst or not src.endswith(_JS_EXTS):
+            continue
+        users[dst].add(src)
+        if edge.source == STAR_EXPORT and edge.kind == "imports" and dst in modules:
+            barrels.add(src)
+    return {p for p in _distances(users, barrels, depth) if is_test_path(p)}
 
 
 def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
@@ -265,15 +339,22 @@ def prioritize(actual: ActualMap, broad: dict, focused: dict, outside: set[str],
     selected = {s["id"] for s in focused["symbols"]}
     edited = allowed.intersection(broad["changed"])
     reasons = dict.fromkeys(allowed, "additional")
-    if not selected or broad["scan_errors"] or broad["missing_grammars"]:
+    if not selected or _incomplete(actual, broad, allowed):
         reasons.update(dict.fromkeys(allowed, "file_fallback"))
     elif allowed:
         allowed -= _python_support(actual, allowed)
         reasons.update(dict.fromkeys(_matching_names(actual, selected, allowed), "name_hint"))
         reasons.update(dict.fromkeys(_usage_hints(actual, selected, allowed, broad["depth"]), "usage_hint"))
         reasons.update(_fallback(actual, selected, outside, allowed, broad["depth"]))
+        for path in allowed.intersection(broad["scan_errors"]):
+            reasons[path] = "file_fallback"
     reasons.update(dict.fromkeys(allowed.intersection(focused["test_candidates"]), "symbol"))
     reasons.update(dict.fromkeys(edited, "edited"))
+    modules = outside.intersection(broad["changed"])
+    extra = _star_users(actual, modules, broad["depth"]) - reasons.keys()
+    if current is not None:
+        extra.intersection_update(current)
+    reasons.update(dict.fromkeys(extra, "reexport_hint"))
     return reasons
 
 
@@ -281,17 +362,19 @@ def apply_selection(report: dict, focused: dict, reasons: dict[str, str],
                     previous: dict[str, str] | None = None) -> None:
     """Rank current and historical paths once. Always preserve the full candidate union."""
     priority = ("edited", "symbol", "chain_hint", "nearest_file", "call_path",
-                "usage_hint", "name_hint", "file_fallback", "additional")
+                "usage_hint", "name_hint", "file_fallback", "reexport_hint", "additional")
     for path, reason in (previous or {}).items():
         if path not in reasons or priority.index(reason) < priority.index(reasons[path]):
             reasons[path] = reason
     # A name alone should never suppress the wider fallback.
-    if report.get("history_error") or set(reasons.values()) <= {"additional", "edited", "name_hint", "usage_hint"}:
+    hints = {"additional", "edited", "name_hint", "usage_hint", "reexport_hint"}
+    if report.get("history_error") or set(reasons.values()) <= hints:
         for path in reasons:
             if reasons[path] == "additional":
                 reasons[path] = "file_fallback"
 
     order = dict.fromkeys(focused["test_candidates"] + report["test_candidates"])
+    order.update(dict.fromkeys(sorted(reasons.keys() - order.keys())))
     ranked = sorted(order, key=lambda p: priority.index(reasons[p]))
     if ranked:
         report.pop("next_test_depth", None)

@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 from bench.impact_external import evaluate  # noqa: E402
 from pmap import langs  # noqa: E402
 from pmap.git_snapshot import git  # noqa: E402
+from pmap.twins_harvest import is_test_path  # noqa: E402
 
 
 MANIFESTS = {
@@ -25,19 +26,42 @@ MANIFESTS = {
     "audit": "impact-validation.json",
     "recheck": "impact-dispatch.json",
     "external": "impact-dispatch.json",
+    "js-dev": "impact-js.json",
+    "js-holdout": "impact-js.json",
+    "js-check": "impact-js.json",
+    "js-final": "impact-js.json",
+}
+
+JS_LAYOUTS = {
+    "d3/d3-array": ("src", ".js"),
+    "d3/d3-scale": ("src", ".js"),
+    "tj/commander.js": ("lib", ".js"),
+    "immerjs/immer": ("src", ".ts"),
+    "remeda/remeda": ("packages/remeda/src", ".ts"),
 }
 
 
-def predict(root: Path, commit: str, depth: int) -> dict:
+def predict(root: Path, commit: str, depth: int, project: str = "") -> dict:
     """Reconstruct production inputs without knowing any test names or outcomes."""
     parent = git(root, "rev-parse", "--verify", "--end-of-options", commit + "^1").decode().strip()
+    layout = JS_LAYOUTS.get(project)
+    roots = (layout[0],) if layout else ("src", "source")
+    suffixes = (layout[1],) if layout else (".py", ".ts")
     diff = git(root, "diff", "--no-ext-diff", "--no-renames", "--no-textconv", "--name-only",
-               "--diff-filter=M", "-z", parent, commit, "--", "src", "source")
-    inputs = sorted(os.fsdecode(path) for path in diff.split(b"\0") if path.endswith((b".py", b".ts")))
+               "--diff-filter=M", "-z", parent, commit, "--", *roots)
+    inputs = sorted(p for p in map(os.fsdecode, diff.split(b"\0")) if p.endswith(suffixes))
+    if layout:
+        inputs = [p for p in inputs if not is_test_path(p)
+                  and not p.endswith((".d.ts", ".test-d.ts", ".test-prop.ts"))]
     if not inputs:
         raise ValueError(f"No production changes at {commit}")
-    if any(p.endswith(".ts") for p in inputs) and not langs.available("typescript"):
-        raise ValueError("Install the TypeScript grammar before replaying Ky")
+    required = {".js": "javascript", ".ts": "typescript"}
+    languages = {required[Path(p).suffix] for p in inputs if Path(p).suffix in required}
+    if project == "immerjs/immer":
+        languages.add("javascript")  # TS sources, JS tests
+    for language in sorted(languages):
+        if not langs.available(language):
+            raise ValueError(f"Install the {language} grammar before replaying {root.name}")
     return evaluate(root, commit, parent, inputs, depth)
 
 
@@ -78,11 +102,16 @@ def replay(directory: Path, cases: list[dict], depth: int) -> dict:
             excluded.append(case["commit"])
             continue
         root = directory / case["project"].split("/")[1]
-        data = predict(root, case["commit"], depth)
+        data = predict(root, case["commit"], depth, case["project"])
         data.update(case)
         data["tests"] = measured
         data["excluded_files"] = sorted(set(case["tests"]) - measured.keys())
         data["missed"] = [p for p, n in measured.items() if n and p not in data["hybrid"]]
+        # Keep new tests in the denominator. Explain which missed paths
+        # were impossible to name from the parent, after scoring only.
+        if data["missed"]:
+            tree = git(root, "ls-tree", "-r", "--name-only", "-z", data["parent"])
+            data["absent_before"] = sorted(set(data["missed"]) - set(map(os.fsdecode, tree.split(b"\0"))))
         rows.append(data)
     return {"summary": score(rows), "excluded": excluded, "rows": rows}
 

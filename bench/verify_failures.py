@@ -1,4 +1,4 @@
-"""Verify the frozen impact labels from two paired runs of pytest or AVA.
+"""Verify the frozen impact labels from two paired runs of pytest, AVA, Vitest or node:test.
 
 Only reads local reports. No checkout, dependency installation or code execution.
 """
@@ -8,6 +8,7 @@ import argparse
 import json
 import re
 import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
 from pathlib import Path
 
 
@@ -51,8 +52,51 @@ def tap(report: Path, paths: list[str]) -> dict:
     return result
 
 
+def js_report(report: Path, paths: list[str]) -> dict:
+    """Read Vitest-shaped JSON with repository-relative file names."""
+    suites = {}
+    for suite in json.loads(report.read_text(encoding="utf-8"))["testResults"]:
+        path = suite["name"]
+        if path in suites:
+            raise ValueError(f"{report}: duplicate suite {path}")
+        cases = defaultdict(Counter)
+        for case in suite["assertionResults"]:
+            name, status = case["fullName"], case["status"]
+            if not name or status not in {"passed", "failed", "skipped", "pending", "todo"}:
+                raise ValueError(f"{report}: unsupported assertion in {path}")
+            cases[name][status] += 1
+        suites[path] = cases
+    if set(suites) != set(paths):
+        raise ValueError(f"{report}: test files differ from manifest")
+    return suites
+
+
+def js_count(runs: list[dict]) -> int | None:
+    """Require matching identities, repeatable outcomes and a passing fixed version."""
+    if not runs[0] or runs[0] != runs[2] or runs[1] != runs[3]:
+        return None
+    before, after = runs[:2]
+    if before.keys() != after.keys():
+        return None
+    tested = failures = 0
+    for name, old in before.items():
+        new = after[name]
+        # Some parameterized tests reuse a title. Equal groups of passes
+        # are harmless, but never guess which instance failed.
+        if old == {"failed": 1} and new == {"passed": 1}:
+            failures += 1
+        elif old != new or new["failed"]:
+            return None
+        tested += new["passed"]
+    return failures if tested else None
+
+
 def confirmed(directory: Path, paths: list[str]) -> dict:
     """A positive label requires the same failing ID to pass after both times."""
+    if (directory / "1-before.json").is_file():
+        reports = [js_report(directory / f"{n}-{side}.json", paths)
+                   for n in (1, 2) for side in ("before", "after")]
+        return {p: js_count([r[p] for r in reports]) for p in paths}
     reader, suffix = (tap, "tap") if paths[0].endswith(".ts") else (junit, "xml")
     runs = [reader(directory / f"{n}-{side}.{suffix}", paths)
             for n in (1, 2) for side in ("before", "after")]

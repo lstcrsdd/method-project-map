@@ -7,6 +7,7 @@ from typing import List, Optional
 from pmap.langs.base import (RESULT, UNTRACKED, Call, Decl, FileFacts, Import, base_type_name, end_line_of, line_of,
                              parser_for, preceding_comment, result_type_name, squash, text)
 
+STAR_EXPORT = "tree-sitter-js-star-export"
 GRAMMAR_BY_EXT = {".ts": "typescript", ".mts": "typescript", ".cts": "typescript", ".tsx": "tsx",
                   ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs": "javascript"}
 
@@ -35,6 +36,7 @@ class _Extractor:
     def __init__(self, src: bytes, facts: FileFacts) -> None:
         self.src = src
         self.facts = facts
+        self._constructors = None
 
     def t(self, node) -> str:
         return text(node, self.src)
@@ -118,6 +120,9 @@ class _Extractor:
                 imp.alias = self.t(ident) if ident is not None else None
             else:
                 imp.wildcard = True  # export * from
+                # Some TS grammars recover the type keyword in export type * as ERROR.
+                imp.type_only = any(c.type == "type" or (c.type == "ERROR" and self.t(c) == "type")
+                                    for c in node.children)
             self.facts.imports.append(imp)
             return
         if decl is not None:
@@ -368,7 +373,58 @@ class _Extractor:
 
     # ---------------------------------------------------------------- calls
 
+    def callback_receivers(self, body) -> dict:
+        """Track direct uses of const x = new Imported() inside anonymous callbacks.
+
+        A callback has no Decl. Never publish its locals to the enclosing
+        module, a sibling callback, or a nested scope that could shadow x.
+        """
+        bindings = {}
+        receivers = {}
+        for stmt in body.named_children:
+            if stmt.type == "lexical_declaration" and stmt.children[0].type == "const":
+                for decl in stmt.named_children:
+                    name = decl.child_by_field_name("name")
+                    value = decl.child_by_field_name("value")
+                    if not (name and name.type == "identifier" and value and value.type == "new_expression"):
+                        continue
+                    ctor = self.chain(value.child_by_field_name("constructor"))
+                    if not ctor or len(ctor) > 2:
+                        continue
+                    if self._constructors is None:
+                        self._constructors = self.unshadowed_imports(body)
+                    if ctor[0] in self._constructors:
+                        bindings[self.t(name)] = ".".join(ctor)
+            elif bindings and stmt.type in ("expression_statement", "return_statement"):
+                for node in _walk_same_function(stmt):
+                    if node.type == "call_expression":
+                        chain = self.chain(node.child_by_field_name("function"))
+                        if chain and len(chain) == 2 and chain[0] in bindings:
+                            receivers[node.start_byte] = bindings[chain[0]]
+        return receivers
+
+    def unshadowed_imports(self, node) -> set:
+        """Accept only imports whose other occurrences cannot introduce a binding."""
+        names = set()
+        for imp in self.facts.imports:
+            if not (imp.commonjs or imp.reexport or imp.type_only):
+                names.update(local for _, local in imp.names)
+                names.update(n for n in (imp.alias, imp.default) if n)
+        while node.parent is not None:
+            node = node.parent
+        stack = [node]
+        while stack and names:
+            item = stack.pop()
+            if item.type == "import_statement":
+                continue
+            if item.type in ("identifier", "shorthand_property_identifier_pattern", "type_identifier"):
+                if item.parent.type not in ("new_expression", "member_expression"):
+                    names.discard(self.t(item))
+            stack.extend(item.named_children)
+        return names
+
     def collect_calls(self, root, caller: Optional[Decl]) -> None:
+        receivers = self.callback_receivers(root) if caller is None and root.type == "statement_block" else {}
         for node in _walk_same_function(root, include_root=True):
             if node.type == "call_expression":
                 fn = node.child_by_field_name("function")
@@ -380,7 +436,8 @@ class _Extractor:
                     continue
                 chain = self.chain(fn)
                 if chain:
-                    self.facts.calls.append(Call(line=line_of(node), caller=caller, chain=chain))
+                    self.facts.calls.append(Call(line=line_of(node), caller=caller, chain=chain,
+                                                 receiver_type=receivers.get(node.start_byte)))
             elif node.type == "new_expression":
                 chain = self.chain(node.child_by_field_name("constructor"))
                 if chain:

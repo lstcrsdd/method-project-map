@@ -341,6 +341,90 @@ class TestHybrid(unittest.TestCase):
         self.assertEqual(data["test_candidates"], ["inc.test.ts"])
         self.assertEqual(data["additional_tests"], ["dec.test.ts"])
 
+    @needs("javascript")
+    def test_comparator_passed_by_value_keeps_exact_consumer_test(self):
+        self.put("order.js", "export function compare(x,y){ return x-y; }")
+        self.put("rank.js", 'import {compare} from "./order"; export function rank(xs){return xs.sort(compare)}')
+        self.put("other.js", "export function other(){}")
+        self.put("index.js", 'export * from "./order"; export * from "./rank"; export * from "./other";')
+        self.put("direct.test.js", 'import {compare} from "./order"; compare(1,2);')
+        self.put("rank-test.js", 'import {rank} from "./index"; rank([]);')
+        self.put("ranked-test.js", 'import {other} from "./index"; other();')
+        self.put("rank.spec.js", "test('offline', () => {});")
+        actual = self.scan()
+        data = review(actual, self.root, ["compare"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"direct.test.js": "symbol", "rank-test.js": "name_hint",
+                                               "ranked-test.js": "additional"})
+        self.assertEqual(review(actual, self.root, ["compare"], depth=1, hybrid=True)["test_candidates"],
+                         ["direct.test.js"])
+
+    @needs("javascript")
+    def test_direct_method_test_does_not_hide_untyped_dispatch(self):
+        source = "export class Api { write(){} other(){} %s }"
+        self.put("api.js", source % "")
+        for method in ("write", "other"):
+            self.put(f"{method}.test.js", 'import {Api} from "./api"; '
+                     f'test("use", () => {{ const a = new Api(); a.{method}(); }});')
+        self.put("unlinked.test.js", 'test("write", () => unknown.write());')
+        direct = review(self.scan(), self.root, ["Api.write"], hybrid=True)
+        self.assertEqual(direct["test_reasons"], {"write.test.js": "symbol", "other.test.js": "additional"})
+        self.put("api.js", source % "render(helper) { helper.write(); }")
+        data = review(self.scan(), self.root, ["Api.write"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"write.test.js": "symbol", "other.test.js": "nearest_file"})
+        self.assertEqual(data["symbol_evidence"], direct["symbol_evidence"])
+
+    @needs("javascript")
+    def test_partial_parse_off_path_warns_but_does_not_expand_a_barrel(self):
+        self.put("ops.js", "export function inc(){} export function dec(){}")
+        self.put("index.js", 'export * from "./ops.js";')
+        self.put("broken.js", "export const broken = ;")
+        for op in ("inc", "dec"):
+            self.put(f"{op}.test.js", f'import {{{op}}} from "./index.js"; {op}();')
+        data = review(self.scan(), self.root, ["inc"], hybrid=True)
+        self.assertEqual(data["scan_errors"], ["broken.js"])
+        self.assertEqual(data["test_reasons"], {"inc.test.js": "symbol", "dec.test.js": "additional"})
+        self.put("more.js", 'import "./broken";')
+        self.put("deps.js", 'import "./more";')
+        self.put("index.js", 'import "./deps"; export * from "./ops.js";')
+        data = review(self.scan(), self.root, ["inc"], hybrid=True)
+        self.assertEqual(data["test_reasons"]["dec.test.js"], "file_fallback")
+
+    @needs("typescript")
+    def test_partial_leaf_test_stays_in_priority_without_expanding_its_peers(self):
+        self.put("ops.ts", "export function inc(){} export function dec(){}")
+        self.put("direct.test.ts", 'import {inc} from "./ops"; inc();')
+        self.put("unrelated.test.ts", 'import {dec} from "./ops"; dec();')
+        self.put("partial.test.ts", 'import "./ops"; const x = ;')
+        data = review(self.scan(), self.root, ["inc"], hybrid=True)
+        self.assertEqual(data["test_reasons"], {"direct.test.ts": "symbol", "partial.test.ts": "file_fallback",
+                                               "unrelated.test.ts": "additional"})
+        self.put("direct.test.ts", 'import "./partial.test"; import {inc} from "./ops"; inc();')
+        self.assertEqual(review(self.scan(), self.root, ["inc"], hybrid=True)["additional_tests"], [])
+
+    @needs("typescript")
+    def test_module_change_through_star_reexport_is_a_bounded_hint(self):
+        self.put("state.ts", "export const active = true;")
+        self.put("barrel.ts", 'export * from "./state";')
+        self.put("api.ts", 'import {active} from "./barrel"; export const flag = active;')
+        self.put("check.test.ts", 'import "./api";')
+        self.put("more.test.ts", 'import "./check.test";')
+        self.put("types.ts", 'export type * from "./state";')
+        self.put("type.test.ts", 'import "./types";')
+        self.baseline()
+        self.put("state.ts", "export const active = false;")
+        actual = self.scan()
+        self.assertEqual(review(actual, self.root, hybrid=False)["test_candidates"], [])
+        self.assertEqual(review(actual, self.root, depth=1)["test_candidates"], [])
+        data = review(actual, self.root)
+        self.assertEqual(data["test_reasons"], {"check.test.ts": "reexport_hint"})
+        self.assertEqual(data["test_candidates"], ["check.test.ts"])
+        self.assertNotIn("next_test_depth", data)
+        self.assertEqual(data["symbol_evidence"]["symbols"], [])
+        edge = next(e for e in actual.edges if e.from_id == "mod:barrel.ts" and e.kind == "imports")
+        for field, value in [("confidence", "inferred"), ("type_only", True), ("source", "tree-sitter-typescript")]:
+            with patch.object(edge, field, value):
+                self.assertEqual(review(actual, self.root)["test_candidates"], [])
+
     def baseline(self):
         if not shutil.which("git"):
             self.skipTest("git required")

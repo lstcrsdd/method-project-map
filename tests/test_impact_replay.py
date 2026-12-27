@@ -7,9 +7,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from bench.impact_external import evaluate, summary
-from bench.impact_failures import replay, score
+from bench.impact_failures import predict, replay, score
 from pmap.git_snapshot import revision_map
 
 
@@ -63,7 +64,7 @@ class TestExternalReplay(unittest.TestCase):
         self.commit({"src/api.py": "def one(): return 1\n", "test_old.py": "import api\napi.one()\n",
                      "test_new.py": "pass\n"})
         commit = self.commit({"src/api.py": "def one(): return 2\n", "test_old.py": "pass\n",
-                              "test_new.py": "import api\napi.one()\n"})
+                              "test_new.py": "import api\napi.one()\n", "test_added.py": "pass\n"})
         cases = [{"project": "demo/" + self.root.name, "commit": commit,
                   "tests": {"test_old.py": 3, "test_new.py": 1, "test_error.py": None}},
                  {"project": "demo/missing", "commit": "no-import", "tests": {"test_error.py": None}}]
@@ -79,6 +80,11 @@ class TestExternalReplay(unittest.TestCase):
             "unmeasured": 0, "all_failing_files_reached": 0,
         })
         self.assertEqual(result["rows"][0]["missed"], ["test_new.py"])
+        self.assertEqual(result["rows"][0]["absent_before"], [])
+        cases[0]["tests"]["test_added.py"] = 2
+        result = replay(self.root.parent, cases, 2)
+        self.assertEqual(result["rows"][0]["absent_before"], ["test_added.py"])
+        self.assertEqual(result["summary"]["failures"], 6)
 
     def test_zero_failure_runs_and_reserve_are_counted(self):
         result = score([{"tests": {"a": 0, "b": 2}, "files": ["a", "b"], "symbols": [],
@@ -96,3 +102,14 @@ class TestExternalReplay(unittest.TestCase):
         })
         self.assertEqual(result["files"]["unmeasured"], 1)
         self.assertEqual(result["files"]["checked_without_failure"], 2)
+
+    def test_nested_typescript_replay_never_overlays_colocated_tests(self):
+        root = "packages/remeda/src/"
+        (self.root / root).mkdir(parents=True)
+        paths = [root + name for name in ("run.ts", "run.test.ts", "run.test-d.ts",
+                                          "run.test-prop.ts", "run.spec.ts", "api.d.ts")]
+        parent = self.commit(dict.fromkeys(paths, "A"))
+        commit = self.commit(dict.fromkeys(paths, "B"))
+        with patch("bench.impact_failures.evaluate") as evaluate, patch("bench.impact_failures.langs.available"):
+            predict(self.root, commit, 2, "remeda/remeda")
+            evaluate.assert_called_once_with(self.root, commit, parent, [root + "run.ts"], 2)
